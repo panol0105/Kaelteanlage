@@ -171,9 +171,10 @@ KAW_ResetTotals(int $InstanzID);
 | Datenpunkte | alle Punkte der Modbus-Liste vorbelegt (siehe oben) |
 | Baseline | 01.06.2026 – 30.11.2026, **automatisch** berechnet (siehe unten) |
 | Kosten | keine Kostenberechnung (Spotmarkt) – Kostenvariablen werden nicht angelegt |
-| ID 50022 (Reg. 257) | **Stellwert Druckregler = FU-Ansteuerung**, ×0,1 (989 = 98,9 %) – Symcon-Name korrekt |
-| ID 33535 (Reg. 258) | **Sollwert Temperatur Werkzeugkühlung**, ×0,1 (100 = 10,0 °C) – in Symcon umbenennen (heißt „Sollwert Druck“) |
-| ID 33439 (Reg. 259) | **Sollwert Druck**, ×0,01 (400 = 4,00 bar) – in Symcon umbenennen (heißt „Stellwert Regler Druck“); Drucküberwachung aktiv |
+| Druckregler/FU | ID 44333 (Reg. 257), Faktor 0,1 in der Instanz – 98,6 % (vorher ID 50022) |
+| Sollwert Temperatur WK | ID 26936 (Reg. 258), Faktor 0,1 – 10,0 °C (vorher ID 33535) |
+| Sollwert Druck | ID 13657 (Reg. 259), Faktor 0,01 – 4,00 bar (vorher ID 33439); Drucküberwachung aktiv |
+| Betriebsstunden | 45 Aggregate mit SPS-Betriebsstunden vorbelegt; SPS-Wert wird nur verwendet, wenn er ≥ 1 h ist, sonst zählt das Modul selbst |
 | Sperre | wird bei allen Aggregaten als Hinweis gemeldet (aktuell: Heizstufen 1–3) |
 | Mischer am Anschlag | nach 60 min als Hinweis |
 
@@ -186,10 +187,35 @@ KAW_ResetTotals(int $InstanzID);
 ### modbus_nur_neue_Punkte.json (Stand 09.12.2026, 10:20)
 - Profile: `ONI.Temperatur` (°C), `ONI.Niveau` (cm), `ONI.Prozent` (%), `ONI.Betriebsstunden` (h), `ONI.Luefter`.
 - Faktor 0,1 auf die Sollwerte (Tank Kondensation, Freikühler PCD21/PCD22, Kältemaschinen) und die Mischer PCR12/PCR13 – die Variablen werden dadurch Float.
-- 54 Betriebsstunden aktiv (FLOAT32 wie alle 2-Register-Werte der ONI) mit festem Ident `bh_<Kennzeichen>`.
-  Zeigen die Werte Unsinn (z. B. 0 oder winzige Zahlen), DataType auf 3 (UINT32) ändern – der feste Ident verhindert dabei eine Neuanlage.
+- 54 Betriebsstunden aktiv als UINT32 mit Faktor 1 (Float-Variable) und festem Ident `bh_<Kennzeichen>` – IDs bleiben beim Umstellen erhalten.
+  Als FLOAT32 gelesen zeigten alle 0 h (09.12.2026).
 - Datentyp, Funktionscode und Adresse der bisherigen Einträge sind unverändert, die automatisch erzeugten Idents bleiben gleich.
 - Das Modul wendet seine Faktoren nur auf Integer-Rohwerte an und funktioniert daher vor und nach dem Neuimport.
+
+## Systemlast
+
+- Das Modul abonniert nur die Statusvariablen der Kältemaschinen (exakte Startzählung). Pumpen, Lüfter, Störmeldungen und
+  alle Messwerte werden im Auswertetakt (Standard 60 s) gelesen – Push-Meldungen kommen daher spätestens nach einem Takt.
+- Variablen und Attribute werden nur geschrieben, wenn sich der Wert ändert; Listen und Historie werden je Aufruf nur einmal gelesen.
+- `modbus_nur_neue_Punkte.json` liest in 6 Datenblöcken statt 215 Einzeladressen (≈ 25 statt ≈ 1.290 Anfragen pro Minute):
+
+| Block | Funktion | Adressen | Takt |
+|---|---|---|---|
+| Störmeldungen S5–S67 | 2 | 4–66 | 10 s |
+| Störmeldungen S68–S130 | 2 | 67–129 | 10 s |
+| Messwerte (Real) | 4 | 12–29 | 10 s |
+| Statuswörter Aggregate | 4 | 79–132 | 10 s |
+| Betriebsstunden | 4 | 139–246 | 5 min |
+| Soll-/Stellwerte, Lüfteranzahl | 4 | 256–269 | 60 s |
+
+  Meldet die Instanz danach Fehler (z. B. ILLEGAL DATA ADDRESS), lehnt die SPS einen Block ab – dann in der Instanz
+  „Abfrage“ wieder auf „Einzelne Adressen“ stellen und das Intervall auf 30 s erhöhen.
+
+## Smartphone
+
+Beide Kacheln passen sich an: Unter ca. 520 px wird die Übersicht kompakt (kleinere Schrift und Abstände, zwei Spalten),
+unter 640 px zeigt das Schema eine Hochkant-Ansicht mit den Bereichen untereinander. Animationen sind auf Smartphones aus
+(Akku/CPU) und lassen sich auch für die Desktop-Ansicht abschalten („Schema animieren“).
 
 ## Hinweise
 

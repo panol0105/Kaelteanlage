@@ -12,7 +12,7 @@
                 {
                     "type": "NumberSpinner",
                     "name": "UpdateInterval",
-                    "caption": "Auswerteintervall",
+                    "caption": "Auswerteintervall (Störmeldungen werden in diesem Takt geprüft)",
                     "suffix": " s",
                     "minimum": 10
                 },
@@ -996,6 +996,11 @@
                     "type": "ValidationTextBox",
                     "name": "FontPath",
                     "caption": "Pfad lokale Schrift (Poppins-Regular/-Medium/-SemiBold/-Bold.ttf)"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "SchemaAnimation",
+                    "caption": "Schema animieren (drehende Lüfter, fließende Leitungen – auf Smartphones immer aus)"
                 }
             ]
         },

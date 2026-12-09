@@ -68,7 +68,7 @@ class KaelteanlageAuswertung extends IPSModule
         'SupplyTemp2ID'       => 10299,  // ONI Modbus Erweiterung: Vorlauf PCB31-CT105
         'ReturnTemp2ID'       => 42142,  // ONI Modbus Erweiterung: Rücklauf PCR31-CT102
         'SupplyPressureID'    => 12368,
-        'PressureSetpointID'  => 33439,  // Register 259 = Sollwert Druck (400 × 0,01 = 4,00 bar)
+        'PressureSetpointID'  => 13657,  // Sollwert Druck Werkzeugkühlung (Faktor in der Instanz, 4,00 bar)
         'TankLevelID'         => 39657,
         'TankTempID'          => 53465,
         'CommCheckID'         => 39657,  // zyklisch gelesener Wert (Tank WRG Pegel); „keep alive“ 55816 wird von Symcon geschrieben und taugt nicht
@@ -125,6 +125,7 @@ class KaelteanlageAuswertung extends IPSModule
         $this->RegisterPropertyFloat('SysThresholdCheck', 1.8);
         $this->RegisterPropertyInteger('FontMode', 0);
         $this->RegisterPropertyString('FontPath', '/user/fonts/');
+        $this->RegisterPropertyBoolean('SchemaAnimation', true);
 
         // Grenzwerte
         $this->RegisterPropertyFloat('NominalVoltage', 230.0);
@@ -186,6 +187,7 @@ class KaelteanlageAuswertung extends IPSModule
     public function ApplyChanges()
     {
         parent::ApplyChanges();
+        $this->resetCache();
 
         $this->RegisterMessage(0, IPS_KERNELMESSAGE);
 
@@ -214,13 +216,11 @@ class KaelteanlageAuswertung extends IPSModule
             }
             $this->RegisterReference($id);
         }
+        // Systemlast: nur die Statusvariablen der Kältemaschinen abonnieren (exakte Startzählung).
+        // Pumpen, Lüfter und Störmeldungen werden im Auswertetakt gelesen – sonst startet jede Modbus-Abfrage
+        // hunderte PHP-Aufrufe pro Minute.
         foreach ($this->getAggregates() as $a) {
-            if ($a['VariableID'] > 0 && IPS_VariableExists($a['VariableID'])) {
-                $this->RegisterMessage($a['VariableID'], VM_UPDATE);
-            }
-        }
-        foreach ($this->getAlarms() as $a) {
-            if ($a['VariableID'] > 0 && IPS_VariableExists($a['VariableID'])) {
+            if ($a['Type'] === self::TYPE_CHILLER && $a['VariableID'] > 0 && IPS_VariableExists($a['VariableID'])) {
                 $this->RegisterMessage($a['VariableID'], VM_UPDATE);
             }
         }
@@ -249,6 +249,7 @@ class KaelteanlageAuswertung extends IPSModule
 
     public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
     {
+        $this->resetCache();
         if ($Message === IPS_KERNELMESSAGE && $Data[0] === KR_READY) {
             $this->Update();
             return;
@@ -256,16 +257,16 @@ class KaelteanlageAuswertung extends IPSModule
         if ($Message !== VM_UPDATE) {
             return;
         }
+        if (empty($Data[1])) {
+            return; // Wert unverändert (zyklische Modbus-Aktualisierung) -> nichts zu tun
+        }
         foreach ($this->getAggregates() as $i => $a) {
             if ($a['VariableID'] === $SenderID) {
                 [$running] = $this->decodeStatus($Data[0]);
                 $this->processAggState($i, $running);
             }
         }
-        // Statusänderung oder Alarm -> sofort neu bewerten
-        if (!empty($Data[1])) {
-            $this->Update();
-        }
+        $this->Update(); // Kältemaschine hat geschaltet -> sofort neu bewerten
     }
 
     // =====================================================================
@@ -278,6 +279,7 @@ class KaelteanlageAuswertung extends IPSModule
         if (!@$this->GetIDForIdent('Status')) {
             return;
         }
+        $this->resetCache();
 
         $now = time();
         $interval = max(10, $this->ReadPropertyInteger('UpdateInterval'));
@@ -300,8 +302,8 @@ class KaelteanlageAuswertung extends IPSModule
         $emuAge = $this->ageOf('ActivePowerID', 'VariableUpdated', $now);
         $oniFault = $oniAge !== null && $oniAge > $timeout;
         $emuFault = $emuAge !== null && $emuAge > $timeout;
-        $this->SetValue('CommONI', $oniFault);
-        $this->SetValue('CommEMU', $emuFault);
+        $this->setValueIfChanged('CommONI', $oniFault);
+        $this->setValueIfChanged('CommEMU', $emuFault);
         if ($oniFault) {
             $this->addIssue($issues, 'comm_oni', self::L_FAULT, sprintf('Kommunikation ONI gestört (seit %d s keine Aktualisierung)', $oniAge));
         }
@@ -338,8 +340,8 @@ class KaelteanlageAuswertung extends IPSModule
             }
         }
         $cooling = max(0.0, (float) ($measured ?? $calc ?? 0.0));
-        $this->SetValue('CoolingPower', $cooling);
-        $this->SetValue('CoolingPowerCalc', round((float) ($calc ?? 0.0), 1));
+        $this->setValueIfChanged('CoolingPower', $cooling);
+        $this->setValueIfChanged('CoolingPowerCalc', round((float) ($calc ?? 0.0), 1));
         $deviation = 0.0;
         if ($measured !== null && $calc !== null && $measured > 20) {
             $deviation = ($calc - $measured) / $measured * 100;
@@ -347,12 +349,12 @@ class KaelteanlageAuswertung extends IPSModule
                 $this->addIssue($issues, 'plaus', self::L_INFO, sprintf('Kälteleistung unplausibel: gemessen %s kW, berechnet %s kW (%+.1f %%) – Durchfluss-/Temperaturfühler prüfen', $this->fmt($measured, 0), $this->fmt($calc, 0), $deviation));
             }
         }
-        $this->SetValue('CoolingPowerDeviation', round($deviation, 1));
+        $this->setValueIfChanged('CoolingPowerDeviation', round($deviation, 1));
 
         if ($dt > 0) {
             $e = $cooling * $dt / 3600;
             $today['th'] += $e;
-            $this->SetValue('CoolTotal', $this->GetValue('CoolTotal') + $e);
+            $this->setValueIfChanged('CoolTotal', $this->GetValue('CoolTotal') + $e);
         }
 
         // Außentemperatur (zeitgewichtet)
@@ -364,15 +366,15 @@ class KaelteanlageAuswertung extends IPSModule
 
         // ---------------- Aggregate ----------------
         [$chillersRunning, $chillersTotal, $fansRunning, $fansKnown, $pGen, $aggInfo] = $this->evaluateAggregates($issues, $today, $dt, $now);
-        $this->SetValue('ActiveChillers', $chillersRunning);
-        $this->SetValue('PumpsRunning', count(array_filter($aggInfo, static fn ($x) => $x['type'] === self::TYPE_PUMP && $x['state'] === 'on')));
-        $this->SetValue('FansRunning', count(array_filter($aggInfo, static fn ($x) => $x['type'] === self::TYPE_FAN && $x['state'] === 'on')));
+        $this->setValueIfChanged('ActiveChillers', $chillersRunning);
+        $this->setValueIfChanged('PumpsRunning', count(array_filter($aggInfo, static fn ($x) => $x['type'] === self::TYPE_PUMP && $x['state'] === 'on')));
+        $this->setValueIfChanged('FansRunning', count(array_filter($aggInfo, static fn ($x) => $x['type'] === self::TYPE_FAN && $x['state'] === 'on')));
 
         // ---------------- EER Erzeugung / System-EER ----------------
         $pTotal = max(0.0, (float) ($pAux ?? 0.0)) + max(0.0, (float) ($pGen ?? 0.0));
-        $this->SetValue('ElectricPowerAux', round((float) ($pAux ?? 0.0), 2));
-        $this->SetValue('ElectricPowerGen', round((float) ($pGen ?? 0.0), 2));
-        $this->SetValue('ElectricPower', round($pTotal, 2));
+        $this->setValueIfChanged('ElectricPowerAux', round((float) ($pAux ?? 0.0), 2));
+        $this->setValueIfChanged('ElectricPowerGen', round((float) ($pGen ?? 0.0), 2));
+        $this->setValueIfChanged('ElectricPower', round($pTotal, 2));
         $this->evaluateQuarterHour($now, $pTotal, $dt, $today);
 
         $eerSys = 0.0;
@@ -384,8 +386,8 @@ class KaelteanlageAuswertung extends IPSModule
             }
         }
         $eerGen = ($pGen !== null && $pGen >= $this->ReadPropertyFloat('MinChillerPower') && $cooling > 0) ? $cooling / $pGen : 0.0;
-        $this->SetValue('EER', round($eerSys, 2));
-        $this->SetValue('EERGen', round($eerGen, 2));
+        $this->setValueIfChanged('EER', round($eerSys, 2));
+        $this->setValueIfChanged('EERGen', round($eerGen, 2));
 
         // gleitender 15-min-Mittelwert (energiegewichtet)
         $roll = json_decode($this->ReadAttributeString('Rolling'), true) ?: [];
@@ -397,8 +399,8 @@ class KaelteanlageAuswertung extends IPSModule
         $sq = array_sum(array_column($roll, 1));
         $st = array_sum(array_column($roll, 2));
         $sg = array_sum(array_column($roll, 3));
-        $this->SetValue('EERSys15', round($st > 0 ? $sq / $st : 0.0, 2));
-        $this->SetValue('EERGen15', round(($pGen !== null && $sg > 0) ? $sq / $sg : 0.0, 2));
+        $this->setValueIfChanged('EERSys15', round($st > 0 ? $sq / $st : 0.0, 2));
+        $this->setValueIfChanged('EERGen15', round(($pGen !== null && $sg > 0) ? $sq / $sg : 0.0, 2));
 
         // ---------------- Betriebsart / Freikühlung ----------------
         $fanCount = 0.0;
@@ -420,7 +422,7 @@ class KaelteanlageAuswertung extends IPSModule
         } else {
             $mode = self::MODE_CHILLER;
         }
-        $this->SetValue('Mode', $mode);
+        $this->setValueIfChanged('Mode', $mode);
         if ($dt > 0) {
             $today['mh'][$mode] = ($today['mh'][$mode] ?? 0.0) + $dt / 3600;
             if ($mode === self::MODE_FREE) {
@@ -474,36 +476,36 @@ class KaelteanlageAuswertung extends IPSModule
                 $collective = true;
             }
         }
-        $this->SetValue('CollectiveFault', $collective);
-        $this->SetValue('Status', $level);
+        $this->setValueIfChanged('CollectiveFault', $collective);
+        $this->setValueIfChanged('Status', $level);
         $lines = [];
         uasort($confirmed, static fn ($a, $b) => $b[0] <=> $a[0]);
         foreach ($confirmed as $issue) {
             $lines[] = '[' . self::LEVEL_TEXT[$issue[0]] . '] ' . $issue[1];
         }
-        $this->SetValue('Messages', count($lines) ? implode("\n", $lines) : 'Keine Meldungen');
+        $this->setValueIfChanged('Messages', count($lines) ? implode("\n", $lines) : 'Keine Meldungen');
         $this->handleNotifications($confirmed, $level);
         $tileData = [
             'now' => $now, 'level' => $level, 'mode' => $mode, 'issues' => $confirmed, 'periods' => $periods, 'aggs' => $aggInfo,
             'pAux' => $pAux, 'pGen' => $pGen, 'eerSys' => $eerSys, 'eerGen' => $eerGen,
             'qLeft' => $qLeft, 'qRight' => $qRight, 'cooling' => $cooling,
         ];
-        $this->SetValue('Overview', $this->buildTile($tileData));
-        $this->SetValue('Schema', $this->buildSchema($tileData));
+        $this->setValueIfChanged('Overview', $this->buildTile($tileData));
+        $this->setValueIfChanged('Schema', $this->buildSchema($tileData));
     }
 
     /** Setzt Gesamtzähler (Kälteenergie, Betriebsstunden, Starts) zurück. Historie bleibt erhalten. */
     public function ResetTotals(): void
     {
-        $this->SetValue('CoolTotal', 0.0);
+        $this->setValueIfChanged('CoolTotal', 0.0);
         foreach ($this->getAggregates() as $i => $a) {
             if (!$this->hasIdent("A{$i}_Hours")) {
                 continue;
             }
             if ($a['HoursID'] <= 0) {
-                $this->SetValue("A{$i}_Hours", 0.0);
+                $this->setValueIfChanged("A{$i}_Hours", 0.0);
             }
-            $this->SetValue("A{$i}_StartsTotal", 0);
+            $this->setValueIfChanged("A{$i}_StartsTotal", 0);
         }
     }
 
@@ -514,7 +516,7 @@ class KaelteanlageAuswertung extends IPSModule
         if (!$this->hasIdent("A{$i}_Hours")) {
             throw new Exception('Aggregat ' . $Index . ' existiert nicht oder hat keine Variable');
         }
-        $this->SetValue("A{$i}_Hours", $Hours);
+        $this->setValueIfChanged("A{$i}_Hours", $Hours);
     }
 
     /** Liefert die Tageshistorie als JSON. */
@@ -618,6 +620,7 @@ class KaelteanlageAuswertung extends IPSModule
      */
     public function CalculateBaseline(): string
     {
+        $this->resetCache();
         $from = $this->ReadPropertyString('BaselineFrom');
         $to = $this->ReadPropertyString('BaselineTo');
         if (!$this->isDate($from) || !$this->isDate($to) || $from > $to) {
@@ -689,6 +692,7 @@ class KaelteanlageAuswertung extends IPSModule
      */
     public function AutoBaseline(): void
     {
+        $this->resetCache();
         $this->SetTimerInterval('AutoBaseline', 0);
         if (!$this->ReadPropertyBoolean('AutoBaseline') || $this->baselineDone()) {
             return;
@@ -827,8 +831,8 @@ class KaelteanlageAuswertung extends IPSModule
                 }
             }
         }
-        $this->SetValue('VoltageImbalance', round($uImb, 2));
-        $this->SetValue('VoltageDeviationMax', round($uDev, 2));
+        $this->setValueIfChanged('VoltageImbalance', round($uImb, 2));
+        $this->setValueIfChanged('VoltageDeviationMax', round($uDev, 2));
 
         $i = array_values(array_filter([$this->read('CurrentL1ID'), $this->read('CurrentL2ID'), $this->read('CurrentL3ID')], static fn ($v) => $v !== null));
         $iImb = 0.0;
@@ -841,7 +845,7 @@ class KaelteanlageAuswertung extends IPSModule
                 }
             }
         }
-        $this->SetValue('CurrentImbalance', round($iImb, 2));
+        $this->setValueIfChanged('CurrentImbalance', round($iImb, 2));
 
         $f = $this->read('FrequencyID');
         if ($f !== null && $f > 0 && abs($f - 50) > $this->ReadPropertyFloat('FrequencyTolerance')) {
@@ -856,7 +860,7 @@ class KaelteanlageAuswertung extends IPSModule
                 $pfAvg = min(1.0, $pEl / $s);
             }
         }
-        $this->SetValue('PowerFactorAvg', round((float) ($pfAvg ?? 0.0), 3));
+        $this->setValueIfChanged('PowerFactorAvg', round((float) ($pfAvg ?? 0.0), 3));
         if ($pfAvg !== null && $pEl !== null && $pEl > 10 && $pfAvg < $this->ReadPropertyFloat('PowerFactorMin')) {
             $this->addIssue($issues, 'pf', self::L_INFO, sprintf('Leistungsfaktor cos φ %s niedrig – Blindleistungskompensation prüfen', $this->fmt($pfAvg, 2)));
         }
@@ -865,7 +869,7 @@ class KaelteanlageAuswertung extends IPSModule
         if ($failures !== null && $today['f0'] !== null) {
             $failToday = (int) max(0, round($failures - $today['f0']));
         }
-        $this->SetValue('PowerFailuresToday', $failToday);
+        $this->setValueIfChanged('PowerFailuresToday', $failToday);
         if ($failToday > 0) {
             $this->addIssue($issues, 'pfail', self::L_INFO, sprintf('%d Spannungsausfall/-ausfälle heute', $failToday));
         }
@@ -885,7 +889,7 @@ class KaelteanlageAuswertung extends IPSModule
             $elapsed = $now - $this->ReadAttributeInteger('QuarterStart');
             if ($elapsed >= 600 && $elapsed <= 1500) {
                 $avg = $acc * 3600 / $elapsed;
-                $this->SetValue('Power15', round($avg, 1));
+                $this->setValueIfChanged('Power15', round($avg, 1));
                 $today['p15'] = max((float) $today['p15'], $avg);
             }
         }
@@ -907,8 +911,8 @@ class KaelteanlageAuswertung extends IPSModule
             }
             $sp = $this->scaleRaw($l['SetpointID'], $spRaw, $l['Factor']);
             $dev = $act - $sp;
-            $this->SetValue("LOOP{$i}_Setpoint", round($sp, 2));
-            $this->SetValue("LOOP{$i}_Deviation", round($dev, 2));
+            $this->setValueIfChanged("LOOP{$i}_Setpoint", round($sp, 2));
+            $this->setValueIfChanged("LOOP{$i}_Deviation", round($dev, 2));
             if ($l['Tolerance'] > 0 && abs($dev) > $l['Tolerance']) {
                 $t0 = $since[(string) $i] ?? $now;
                 $new[(string) $i] = $t0;
@@ -919,7 +923,7 @@ class KaelteanlageAuswertung extends IPSModule
                 }
             }
         }
-        $this->WriteAttributeString('LoopSince', json_encode($new));
+        $this->writeAttrIfChanged('LoopSince', json_encode($new));
     }
 
     /** Stellglieder (Regler-/Mischerausgänge): Meldung, wenn länger als die eingestellte Zeit am Anschlag. */
@@ -933,7 +937,7 @@ class KaelteanlageAuswertung extends IPSModule
                 continue;
             }
             $v = $this->scaleRaw($a['VariableID'], $raw, $a['Factor']);
-            $this->SetValue("ACT{$i}_Value", round($v, 1));
+            $this->setValueIfChanged("ACT{$i}_Value", round($v, 1));
             if ($a['Threshold'] > 0 && $v >= $a['Threshold']) {
                 $t0 = $since[(string) $i] ?? $now;
                 $new[(string) $i] = $t0;
@@ -943,7 +947,7 @@ class KaelteanlageAuswertung extends IPSModule
                 }
             }
         }
-        $this->WriteAttributeString('ActSince', json_encode($new));
+        $this->writeAttrIfChanged('ActSince', json_encode($new));
     }
 
     /**
@@ -1008,7 +1012,7 @@ class KaelteanlageAuswertung extends IPSModule
                 continue;
             }
             $this->processAggState($i, $running);
-            $this->SetValue("A{$i}_State", $code);
+            $this->setValueIfChanged("A{$i}_State", $code);
             $info[] = ['name' => $a['Name'], 'type' => $a['Type'], 'state' => $fault ? 'fault' : ($running ? 'on' : ($locked ? 'locked' : 'off')), 'p' => $p,
                 'sp' => $a['SetpointID'] > 0 && $this->hasIdent("A{$i}_Setpoint") ? (float) $this->GetValue("A{$i}_Setpoint") : null];
 
@@ -1023,21 +1027,24 @@ class KaelteanlageAuswertung extends IPSModule
                 $fansKnown = true;
             }
 
+            // SPS-Betriebsstunden nur, wenn plausibel (> 0) – sonst eigene Zählung
+            $plcHours = $this->readID($a['HoursID']);
+            $usePlc = $plcHours !== null && $plcHours * $hoursFactor >= 1;
             if ($running && $dt > 0) {
                 $today['run'][$i] = ($today['run'][$i] ?? 0.0) + $dt / 3600;
-                if ($a['HoursID'] <= 0) {
-                    $this->SetValue("A{$i}_Hours", $this->GetValue("A{$i}_Hours") + $dt / 3600);
+                if (!$usePlc) {
+                    $this->setValueIfChanged("A{$i}_Hours", round((float) $this->GetValue("A{$i}_Hours") + $dt / 3600, 4));
                 }
             }
-            if ($a['HoursID'] > 0 && IPS_VariableExists($a['HoursID'])) {
-                $this->SetValue("A{$i}_Hours", (float) GetValue($a['HoursID']) * $hoursFactor);
+            if ($usePlc) {
+                $this->setValueIfChanged("A{$i}_Hours", round($plcHours * $hoursFactor, 1));
             }
-            $this->SetValue("A{$i}_HoursToday", round((float) ($today['run'][$i] ?? 0.0), 3));
-            $this->SetValue("A{$i}_Power", round((float) ($p ?? 0.0), 2));
+            $this->setValueIfChanged("A{$i}_HoursToday", round((float) ($today['run'][$i] ?? 0.0), 3));
+            $this->setValueIfChanged("A{$i}_Power", round((float) ($p ?? 0.0), 2));
             $sp = $this->readID($a['SetpointID']);
             if ($sp !== null) {
                 $sp = $this->scaleRaw($a['SetpointID'], $sp, $this->ReadPropertyFloat('ChillerSetpointFactor'));
-                $this->SetValue("A{$i}_Setpoint", round($sp, 1));
+                $this->setValueIfChanged("A{$i}_Setpoint", round($sp, 1));
             }
 
             if ($fault) {
@@ -1053,7 +1060,7 @@ class KaelteanlageAuswertung extends IPSModule
                 $this->addIssue($issues, 'agg_cycle_' . $i, self::L_WARN, sprintf('%s taktet (%d Starts in der letzten Stunde)', $a['Name'], count($starts)));
             }
         }
-        $this->WriteAttributeString('StartLog', json_encode($log));
+        $this->writeAttrIfChanged('StartLog', json_encode($log));
         return [$chillersRunning, $chillersTotal, $fansRunning, $fansKnown, $pGen, $info];
     }
 
@@ -1078,11 +1085,11 @@ class KaelteanlageAuswertung extends IPSModule
         $vl = $this->read('SupplyTempID');
         $rl = $this->read('ReturnTempID');
         $spread = ($vl !== null && $rl !== null) ? $rl - $vl : 0.0;
-        $this->SetValue('SupplyReturnSpread', round($spread, 2));
+        $this->setValueIfChanged('SupplyReturnSpread', round($spread, 2));
 
         $vl2 = $this->read('SupplyTemp2ID');
         $rl2 = $this->read('ReturnTemp2ID');
-        $this->SetValue('SupplyReturnSpread2', round(($vl2 !== null && $rl2 !== null) ? $rl2 - $vl2 : 0.0, 2));
+        $this->setValueIfChanged('SupplyReturnSpread2', round(($vl2 !== null && $rl2 !== null) ? $rl2 - $vl2 : 0.0, 2));
 
         $vlMax = $this->ReadPropertyFloat('SupplyTempMax');
         $dTMin = $this->ReadPropertyFloat('DeltaTMin');
@@ -1119,7 +1126,7 @@ class KaelteanlageAuswertung extends IPSModule
                 }
             }
         }
-        $this->SetValue('PressureDeviation', round($dev, 2));
+        $this->setValueIfChanged('PressureDeviation', round($dev, 2));
 
         $this->evaluateLoops($issues, $now);
         $this->evaluateActuators($issues, $now);
@@ -1147,14 +1154,14 @@ class KaelteanlageAuswertung extends IPSModule
 
     private function updateDayVariables(array $day): void
     {
-        $this->SetValue('ElecToday', round((float) ($day['el'] ?? 0.0), 2));
-        $this->SetValue('CoolToday', round((float) ($day['th'] ?? 0.0), 2));
-        $this->SetValue('EERToday', round($this->ratio($day['th'], $day['el']), 2));
-        $this->SetValue('EERGenToday', round($day['ela'] !== null ? $this->ratio($day['th'], $day['ela']) : 0.0, 2));
-        $this->SetValue('OutdoorAvgToday', round((float) ($day['tavg'] ?? 0.0), 1));
-        $this->SetValue('DataCoverageToday', round((float) ($day['cov'] ?? 0.0), 1));
-        $this->SetValue('Power15MaxToday', round((float) ($day['p15'] ?? 0.0), 1));
-        $this->SetValue('FanHoursToday', round((float) ($day['fanh'] ?? 0.0), 2));
+        $this->setValueIfChanged('ElecToday', round((float) ($day['el'] ?? 0.0), 2));
+        $this->setValueIfChanged('CoolToday', round((float) ($day['th'] ?? 0.0), 2));
+        $this->setValueIfChanged('EERToday', round($this->ratio($day['th'], $day['el']), 2));
+        $this->setValueIfChanged('EERGenToday', round($day['ela'] !== null ? $this->ratio($day['th'], $day['ela']) : 0.0, 2));
+        $this->setValueIfChanged('OutdoorAvgToday', round((float) ($day['tavg'] ?? 0.0), 1));
+        $this->setValueIfChanged('DataCoverageToday', round((float) ($day['cov'] ?? 0.0), 1));
+        $this->setValueIfChanged('Power15MaxToday', round((float) ($day['p15'] ?? 0.0), 1));
+        $this->setValueIfChanged('FanHoursToday', round((float) ($day['fanh'] ?? 0.0), 2));
     }
 
     /** Berechnet alle Zeiträume, schreibt die EnPI-Variablen und gibt die Zeiträume für die Kachel zurück. */
@@ -1186,51 +1193,51 @@ class KaelteanlageAuswertung extends IPSModule
         $py = $periods['Vorjahr'];
         $m12 = $periods['12 Monate'];
 
-        $this->SetValue('ElecMonth', round($m['el'], 1));
-        $this->SetValue('ElecPrevMonth', round($pm['el'], 1));
-        $this->SetValue('ElecYear', round($y['el'], 1));
-        $this->SetValue('ElecPrevYear', round($py['el'], 1));
-        $this->SetValue('CoolMonth', round($m['th'], 1));
-        $this->SetValue('CoolPrevMonth', round($pm['th'], 1));
-        $this->SetValue('CoolYear', round($y['th'], 1));
-        $this->SetValue('CoolPrevYear', round($py['th'], 1));
+        $this->setValueIfChanged('ElecMonth', round($m['el'], 1));
+        $this->setValueIfChanged('ElecPrevMonth', round($pm['el'], 1));
+        $this->setValueIfChanged('ElecYear', round($y['el'], 1));
+        $this->setValueIfChanged('ElecPrevYear', round($py['el'], 1));
+        $this->setValueIfChanged('CoolMonth', round($m['th'], 1));
+        $this->setValueIfChanged('CoolPrevMonth', round($pm['th'], 1));
+        $this->setValueIfChanged('CoolYear', round($y['th'], 1));
+        $this->setValueIfChanged('CoolPrevYear', round($py['th'], 1));
 
         $eerMonth = $m['eerSys'];
-        $this->SetValue('EERMonth', round($eerMonth, 2));
-        $this->SetValue('EERPrevMonth', round($pm['eerSys'], 2));
-        $this->SetValue('EERYear', round($y['eerSys'], 2));
-        $this->SetValue('EERPrevYear', round($py['eerSys'], 2));
-        $this->SetValue('EERSys12M', round($m12['eerSys'], 2));
-        $this->SetValue('EERGenMonth', round($m['eerGen'], 2));
-        $this->SetValue('EERGenYear', round($y['eerGen'], 2));
-        $this->SetValue('EERGen12M', round($m12['eerGen'], 2));
-        $this->SetValue('AuxShareMonth', round($m['aux'], 1));
-        $this->SetValue('AuxShareYear', round($y['aux'], 1));
-        $this->SetValue('SECMonth', round($this->ratio($m['el'], $m['th']) * 1000, 1));
-        $this->SetValue('SECYear', round($this->ratio($y['el'], $y['th']) * 1000, 1));
+        $this->setValueIfChanged('EERMonth', round($eerMonth, 2));
+        $this->setValueIfChanged('EERPrevMonth', round($pm['eerSys'], 2));
+        $this->setValueIfChanged('EERYear', round($y['eerSys'], 2));
+        $this->setValueIfChanged('EERPrevYear', round($py['eerSys'], 2));
+        $this->setValueIfChanged('EERSys12M', round($m12['eerSys'], 2));
+        $this->setValueIfChanged('EERGenMonth', round($m['eerGen'], 2));
+        $this->setValueIfChanged('EERGenYear', round($y['eerGen'], 2));
+        $this->setValueIfChanged('EERGen12M', round($m12['eerGen'], 2));
+        $this->setValueIfChanged('AuxShareMonth', round($m['aux'], 1));
+        $this->setValueIfChanged('AuxShareYear', round($y['aux'], 1));
+        $this->setValueIfChanged('SECMonth', round($this->ratio($m['el'], $m['th']) * 1000, 1));
+        $this->setValueIfChanged('SECYear', round($this->ratio($y['el'], $y['th']) * 1000, 1));
 
-        $this->SetValue('FreeCoolShareMonth', round($m['free'], 1));
-        $this->SetValue('FanHoursMonth', round($m['fanh'], 1));
-        $this->SetValue('FanHoursYear', round($y['fanh'], 1));
-        $this->SetValue('FanHoursPerMWhMonth', round($m['fanPerMWh'], 2));
-        $this->SetValue('FreeCoolHoursMonth', round($m['hfree'], 1));
-        $this->SetValue('MixedHoursMonth', round($m['hmix'], 1));
-        $this->SetValue('FreeCoolHoursYear', round($y['hfree'], 1));
-        $this->SetValue('FreeCoolShareYear', round($y['free'], 1));
-        $this->SetValue('CDDMonth', round($m['cdd'], 1));
-        $this->SetValue('CDDYear', round($y['cdd'], 1));
+        $this->setValueIfChanged('FreeCoolShareMonth', round($m['free'], 1));
+        $this->setValueIfChanged('FanHoursMonth', round($m['fanh'], 1));
+        $this->setValueIfChanged('FanHoursYear', round($y['fanh'], 1));
+        $this->setValueIfChanged('FanHoursPerMWhMonth', round($m['fanPerMWh'], 2));
+        $this->setValueIfChanged('FreeCoolHoursMonth', round($m['hfree'], 1));
+        $this->setValueIfChanged('MixedHoursMonth', round($m['hmix'], 1));
+        $this->setValueIfChanged('FreeCoolHoursYear', round($y['hfree'], 1));
+        $this->setValueIfChanged('FreeCoolShareYear', round($y['free'], 1));
+        $this->setValueIfChanged('CDDMonth', round($m['cdd'], 1));
+        $this->setValueIfChanged('CDDYear', round($y['cdd'], 1));
 
         $co2 = $this->ReadPropertyFloat('CO2Factor') / 1000; // kg/kWh
-        $this->SetValue('CO2Month', round($m['el'] * $co2, 1));
-        $this->SetValue('CO2Year', round($y['el'] * $co2, 1));
+        $this->setValueIfChanged('CO2Month', round($m['el'] * $co2, 1));
+        $this->setValueIfChanged('CO2Year', round($y['el'] * $co2, 1));
         $price = $this->ReadPropertyFloat('EnergyPrice');
         if ($price > 0) {
-            $this->SetValue('CostMonth', round($m['el'] * $price, 2));
-            $this->SetValue('CostYear', round($y['el'] * $price, 2));
+            $this->setValueIfChanged('CostMonth', round($m['el'] * $price, 2));
+            $this->setValueIfChanged('CostYear', round($y['el'] * $price, 2));
         }
 
-        $this->SetValue('Power15MaxMonth', round($m['p15'], 1));
-        $this->SetValue('Power15MaxYear', round($y['p15'], 1));
+        $this->setValueIfChanged('Power15MaxMonth', round($m['p15'], 1));
+        $this->setValueIfChanged('Power15MaxYear', round($y['p15'], 1));
 
         // Baseline / CUSUM (nur abgeschlossene Tage)
         [$a, $b, $c, $active] = $this->baseline();
@@ -1253,9 +1260,9 @@ class KaelteanlageAuswertung extends IPSModule
                 }
             }
         }
-        $this->SetValue('BaselineExpectedMonth', round($expected, 1));
-        $this->SetValue('BaselineDeviationMonth', round($expected > 0 ? ($actual - $expected) / $expected * 100 : 0.0, 1));
-        $this->SetValue('CUSUM', round($cusum, 1));
+        $this->setValueIfChanged('BaselineExpectedMonth', round($expected, 1));
+        $this->setValueIfChanged('BaselineDeviationMonth', round($expected > 0 ? ($actual - $expected) / $expected * 100 : 0.0, 1));
+        $this->setValueIfChanged('CUSUM', round($cusum, 1));
 
         $target = $this->ReadPropertyFloat('EERTarget');
         if ($target > 0 && $m['el'] > 100 && $eerMonth < $target) {
@@ -1411,14 +1418,14 @@ class KaelteanlageAuswertung extends IPSModule
             $history[] = $rec;
             $this->storeHistory($history);
 
-            $this->SetValue('ElecYesterday', round((float) ($rec['el'] ?? 0.0), 2));
-            $this->SetValue('CoolYesterday', round((float) ($rec['th'] ?? 0.0), 2));
-            $this->SetValue('EERYesterday', round($this->ratio($rec['th'], $rec['el']), 2));
-            $this->SetValue('EERGenYesterday', round($rec['ela'] !== null ? $this->ratio($rec['th'], $rec['ela']) : 0.0, 2));
+            $this->setValueIfChanged('ElecYesterday', round((float) ($rec['el'] ?? 0.0), 2));
+            $this->setValueIfChanged('CoolYesterday', round((float) ($rec['th'] ?? 0.0), 2));
+            $this->setValueIfChanged('EERYesterday', round($this->ratio($rec['th'], $rec['el']), 2));
+            $this->setValueIfChanged('EERGenYesterday', round($rec['ela'] !== null ? $this->ratio($rec['th'], $rec['ela']) : 0.0, 2));
             foreach ($this->getAggregates() as $i => $a) {
                 if ($this->hasIdent("A{$i}_StartsToday")) {
-                    $this->SetValue("A{$i}_StartsToday", 0);
-                    $this->SetValue("A{$i}_HoursToday", 0.0);
+                    $this->setValueIfChanged("A{$i}_StartsToday", 0);
+                    $this->setValueIfChanged("A{$i}_HoursToday", 0.0);
                 }
             }
             $t = $this->newToday($date, $counter, $failures);
@@ -1497,8 +1504,10 @@ class KaelteanlageAuswertung extends IPSModule
 
     private function loadHistory(): array
     {
-        $h = json_decode($this->ReadAttributeString('History'), true);
-        return is_array($h) ? $h : [];
+        return $this->cached('history', function () {
+            $h = json_decode($this->ReadAttributeString('History'), true);
+            return is_array($h) ? $h : [];
+        });
     }
 
     private function storeHistory(array $history): void
@@ -1508,6 +1517,7 @@ class KaelteanlageAuswertung extends IPSModule
             $history = array_slice($history, -self::HISTORY_DAYS);
         }
         $this->WriteAttributeString('History', json_encode(array_values($history)));
+        unset($this->cache['history']);
     }
 
     private function archiveDaily(int $aid, int $vid, int $start, int $end, bool $counter): array
@@ -1542,25 +1552,71 @@ class KaelteanlageAuswertung extends IPSModule
 
     private function processAggState(int $index, bool $running): void
     {
-        $states = json_decode($this->ReadAttributeString('AggStates'), true) ?: [];
+        if (!isset($this->cache['aggStates'])) {
+            $this->cache['aggStates'] = json_decode($this->ReadAttributeString('AggStates'), true) ?: [];
+        }
         $key = (string) $index;
-        $prev = $states[$key] ?? null;
+        $prev = $this->cache['aggStates'][$key] ?? null;
         if ($prev === false && $running) {
-            if (@$this->GetIDForIdent("A{$index}_StartsTotal")) {
-                $this->SetValue("A{$index}_StartsTotal", $this->GetValue("A{$index}_StartsTotal") + 1);
-                $this->SetValue("A{$index}_StartsToday", $this->GetValue("A{$index}_StartsToday") + 1);
+            if ($this->hasIdent("A{$index}_StartsTotal")) {
+                $this->setValueIfChanged("A{$index}_StartsTotal", (int) $this->GetValue("A{$index}_StartsTotal") + 1);
+                $this->setValueIfChanged("A{$index}_StartsToday", (int) $this->GetValue("A{$index}_StartsToday") + 1);
             }
             $log = json_decode($this->ReadAttributeString('StartLog'), true) ?: [];
             $log[$key][] = time();
             $this->WriteAttributeString('StartLog', json_encode($log));
         }
         if ($prev !== $running) {
-            $states[$key] = $running;
-            $this->WriteAttributeString('AggStates', json_encode($states));
+            $this->cache['aggStates'][$key] = $running;
+            $this->WriteAttributeString('AggStates', json_encode($this->cache['aggStates']));
+        }
+    }
+
+    /** Pro PHP-Aufruf zwischengespeicherte Listen und Werte (Systemlast). */
+    private array $cache = [];
+    private array $valueCache = [];
+
+    private function resetCache(): void
+    {
+        $this->cache = [];
+        $this->valueCache = [];
+    }
+
+    private function cached(string $key, callable $fn)
+    {
+        if (!array_key_exists($key, $this->cache)) {
+            $this->cache[$key] = $fn();
+        }
+        return $this->cache[$key];
+    }
+
+    /** Variable nur schreiben, wenn sich der Wert ändert (spart Ereignisse, Visualisierungs-Updates und Archiv-Schreibvorgänge). */
+    private function setValueIfChanged(string $ident, $value): void
+    {
+        if (!array_key_exists($ident, $this->valueCache)) {
+            $this->valueCache[$ident] = @$this->GetValue($ident);
+        }
+        if ($this->valueCache[$ident] === $value) {
+            return;
+        }
+        $this->SetValue($ident, $value);
+        $this->valueCache[$ident] = $value;
+    }
+
+    /** Attribut nur schreiben, wenn sich der Inhalt ändert. */
+    private function writeAttrIfChanged(string $name, string $value): void
+    {
+        if ($this->ReadAttributeString($name) !== $value) {
+            $this->WriteAttributeString($name, $value);
         }
     }
 
     private function getAggregates(): array
+    {
+        return $this->cached('aggregates', fn () => $this->loadAggregates());
+    }
+
+    private function loadAggregates(): array
     {
         $list = json_decode($this->ReadPropertyString('Aggregates'), true);
         $out = [];
@@ -1583,6 +1639,11 @@ class KaelteanlageAuswertung extends IPSModule
 
     private function getAlarms(): array
     {
+        return $this->cached('getAlarms', fn () => $this->getAlarmsLoad());
+    }
+
+    private function getAlarmsLoad(): array
+    {
         $list = json_decode($this->ReadPropertyString('Alarms'), true);
         $out = [];
         foreach (is_array($list) ? $list : [] as $a) {
@@ -1596,6 +1657,11 @@ class KaelteanlageAuswertung extends IPSModule
     }
 
     private function getLoops(): array
+    {
+        return $this->cached('getLoops', fn () => $this->getLoopsLoad());
+    }
+
+    private function getLoopsLoad(): array
     {
         $list = json_decode($this->ReadPropertyString('Loops'), true);
         $out = [];
@@ -1616,6 +1682,11 @@ class KaelteanlageAuswertung extends IPSModule
 
     private function getActuators(): array
     {
+        return $this->cached('getActuators', fn () => $this->getActuatorsLoad());
+    }
+
+    private function getActuatorsLoad(): array
+    {
         $list = json_decode($this->ReadPropertyString('Actuators'), true);
         $out = [];
         foreach (is_array($list) ? $list : [] as $a) {
@@ -1633,6 +1704,11 @@ class KaelteanlageAuswertung extends IPSModule
     }
 
     private function getLimits(): array
+    {
+        return $this->cached('getLimits', fn () => $this->getLimitsLoad());
+    }
+
+    private function getLimitsLoad(): array
     {
         $list = json_decode($this->ReadPropertyString('Limits'), true);
         $out = [];
@@ -1672,7 +1748,7 @@ class KaelteanlageAuswertung extends IPSModule
                 $confirmed[$key] = $issue;
             }
         }
-        $this->WriteAttributeString('Pending', json_encode($newPending));
+        $this->writeAttrIfChanged('Pending', json_encode($newPending));
         return $confirmed;
     }
 
@@ -1694,7 +1770,7 @@ class KaelteanlageAuswertung extends IPSModule
             $this->LogMessage('Kälteanlage: alle Warnungen/Störungen gegangen', KL_NOTIFY);
             $this->notify('Kälteanlage', 'Alle Warnungen/Störungen sind gegangen.');
         }
-        $this->WriteAttributeString('ActiveKeys', json_encode($current));
+        $this->writeAttrIfChanged('ActiveKeys', json_encode($current));
     }
 
     private function notify(string $title, string $text): void
@@ -1973,7 +2049,7 @@ class KaelteanlageAuswertung extends IPSModule
 
   .grid{display:grid;gap:12px;grid-template-columns:1fr}
   .col{display:flex;flex-direction:column;gap:12px;min-width:0}
-  .kpis{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  .kpis{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 
   .tile{background:var(--tile);border-radius:12px;padding:14px 16px;min-width:0}
   .th{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -1986,9 +2062,9 @@ class KaelteanlageAuswertung extends IPSModule
   .c-ok{color:var(--ok)} .c-pruefen{color:var(--pruefen)} .c-krit{color:var(--krit)} .c-off{color:var(--off)}
   .sub b.c-ok{color:var(--ok)} .sub b.c-pruefen{color:var(--pruefen)}
 
-  .sts{display:grid;gap:8px;grid-template-columns:1fr 1fr}
-  .st{display:flex;align-items:center;gap:8px;background:var(--tile);border-radius:10px;padding:9px 12px}
-  .st .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sts{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .st{display:flex;align-items:center;gap:8px;background:var(--tile);border-radius:10px;padding:9px 12px;min-width:0}
+  .st .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .st .vl{font-weight:700;white-space:nowrap}
   .st.aus{color:var(--mut)}
   .dot{width:9px;height:9px;border-radius:50%;flex:none}
@@ -2039,16 +2115,47 @@ class KaelteanlageAuswertung extends IPSModule
   @container (min-width:760px){
     .grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
   }
-  /* schmal: kompakt */
-  @container (max-width:420px){
-    .kpis{grid-template-columns:1fr}
-    .sts{grid-template-columns:1fr}
-    .tile{padding:12px}
-    th,td{padding:7px 8px}
+  /* Smartphone (iPhone ≈ 390 px): alles kleiner, zwei Spalten bleiben erhalten */
+  @container (max-width:520px){
+    .w{font-size:11.5px;padding:10px;border-radius:12px}
+    .hd{margin-bottom:8px;gap:4px 8px}
+    .hd h1{font-size:15px}
+    .hd .stand{width:100%;order:3;font-size:10.5px}
+    .pill{font-size:10px;padding:2px 7px}
+    .grid,.col,.kpis{gap:8px}
+    .tile{padding:9px 10px;border-radius:10px}
+    .lbl{font-size:10.5px}
+    .big{font-size:26px;margin:2px 0 0}
+    .sub{font-size:10px;margin-top:2px}
+    .kzv{font-size:15px}
+    .bar{height:6px;margin-top:6px}
+    .kzf{font-size:9.5px}
+    .sts{gap:6px}
+    .st{padding:6px 8px;gap:6px;border-radius:8px;font-size:11px}
+    .spv{font-size:9.5px;margin-left:2px}
+    .dot{width:7px;height:7px}
+    .card{border-radius:10px}
+    .card h2{font-size:12px;padding:8px 10px}
+    .card .sub{padding:0 10px 8px}
+    th{font-size:10px;padding:5px 6px}
+    td{font-size:11px;padding:5px 6px}
     .opt{display:none}
-    .hd .stand{width:100%;order:3}
     .rk td:first-child{white-space:normal}
-    .ac{grid-template-columns:minmax(0,1fr) 60px 44px}
+    .ax{padding:0 10px 8px;gap:6px}
+    .ax .sub{padding:0}
+    .axh{font-size:10.5px}
+    .chips{gap:4px}
+    .chip{font-size:10px;padding:2px 6px;gap:4px;border-radius:6px}
+    .fans{gap:4px}
+    .fans .dot{width:9px;height:9px}
+    .ml{padding:0 10px 8px;gap:4px}
+    .mi{font-size:10.5px;gap:6px}
+    .acs{padding:6px 10px 8px;gap:5px}
+    .ac{grid-template-columns:minmax(0,1fr) 50px 38px;font-size:10.5px;gap:6px}
+  }
+  /* sehr schmal: Kennzahlen untereinander */
+  @container (max-width:330px){
+    .kpis,.sts{grid-template-columns:minmax(0,1fr)}
   }
 </style>
 <div class="w">
@@ -2243,6 +2350,7 @@ HTML;
 
         // ---------- Kondensation ----------
         $heat = $byName('/Heizung/');
+        $roof = $roof ?? [];
         if (count($heat)) {
             $svg .= "<text class='t-xs mut' x='" . (300 + count($heat) * 36) . "' y='276'>Defizitbeheizung</text>";
             foreach ($heat as $k => $h) {
@@ -2399,11 +2507,142 @@ HTML;
 
         // ---------- Kopf ----------
         $pillSt = [self::L_OK => 'p-ok', self::L_INFO => 'p-info', self::L_WARN => 'p-pruefen', self::L_FAULT => 'p-krit'][$d['level']];
+        // =========================================================================
+        // Hochkant-Ansicht für Smartphones (< 640 px): Bereiche untereinander, je eigene SVG (Breite 360)
+        // =========================================================================
+        $stText = ['on' => 'in Betrieb', 'off' => 'aus', 'fault' => 'Störung', 'locked' => 'gesperrt', 'unknown' => '–'];
+        $short = static fn (string $nm) => preg_match('/\b(P\d{3})\b/', $nm, $mm) ? $mm[1] : (preg_match('/(P[A-Z]{2}\d{2})[-_][A-Z]{2}00(\d)/', $nm, $mm) ? $mm[1] . '.' . $mm[2] : $nm);
+        $mob = [];
+
+        // A: Freikühler, Dachlüfter, Außentemperatur
+        $a = '';
+        $gi = 0;
+        foreach ($fanGroups as $g => $list) {
+            if ($gi > 1) {
+                break;
+            }
+            $x0 = 6 + $gi * 180;
+            $lp = $loop($g);
+            $a .= sprintf("<text class='t-md' x='%d' y='15'>%s</text><text class='t-xs mut' x='%d' y='29'>%d/%d Lüfter%s</text>",
+                $x0, $e($g), $x0, $cntOn($list), count($list), $lp ? ' · RL ' . $n($lp['act']) . ' / SW ' . $n($lp['sp']) : '');
+            foreach (array_values($list) as $k => $f) {
+                $a .= $fan($x0 + 13 + ($k % 6) * 28, 50 + intdiv($k, 6) * 27, 11.5, $f['state'], $f['name']);
+            }
+            $a .= sprintf("<rect class='coil' x='%d' y='92' width='166' height='6' rx='3'/>", $x0);
+            $gi++;
+        }
+        if (count($roof)) {
+            $a .= "<text class='t-xs mut' x='6' y='121'>Dachlüfter " . $cntOn($roof) . '/' . count($roof) . '</text>';
+            foreach ($roof as $k => $f) {
+                $a .= $fan(104 + $k * 29, 117, 11.5, $f['state'], $f['name']);
+            }
+        }
+        $a .= "<text class='t-xs frostt' x='354' y='121' text-anchor='end'>außen " . $n($this->read('OutdoorTempID')) . ' °C</text>';
+        $mob[] = ['Freikühler & Dachlüfter', 134, $a];
+
+        // B: Kältemaschinen
+        $b = '';
+        foreach ($chillers as $k => $c) {
+            $y = 2 + $k * 50;
+            $b .= sprintf("<rect class='card' x='1' y='%d' width='358' height='44' rx='10'/>", $y);
+            $b .= sprintf("<g class='km f-%s' transform='translate(24,%d)'><circle r='13'/><path d='M0,-7 V7 M-6,-3.5 L6,3.5 M-6,3.5 L6,-3.5'/></g>", $st[$c['state']] ?? 'off', $y + 22);
+            $b .= sprintf("<text class='t-md' x='46' y='%d'>%s</text><text class='t-xs mut' x='46' y='%d'>%s%s</text>", $y + 19, $e($c['name']), $y + 34,
+                $stText[$c['state']], $c['sp'] !== null ? ' · SW ' . $n($c['sp']) . ' °C' : '');
+            $b .= sprintf("<text class='t-md' x='350' y='%d' text-anchor='end'>%s</text>", $y + 27,
+                $c['p'] !== null ? $n($c['p']) . ' kW' : ($c['state'] === 'on' ? 'Ein' : 'Aus'));
+            if (preg_match('/PCD(\d{2})/', $c['name'], $mm)) {
+                foreach ($byName('/PCC' . $mm[1] . '/') as $pp) {
+                    $b .= $pump(250, $y + 22, $pp, '');
+                }
+            }
+        }
+        $mob[] = ['Kältemaschinen', 2 + max(1, count($chillers)) * 50, $b];
+
+        // C: Kondensation
+        $c3 = $tank(4, 6, 200, 70, null, 0, 0, 'Tank Kondensation PCD12', $kond ? $n($kond['act']) . ' °C' : '–', $kond ? 'Soll ' . $n($kond['sp']) . ' °C' : '');
+        foreach ($heat as $k => $h) {
+            $c3 .= sprintf("<g class='htr f-%s' transform='translate(%d,24)'><title>%s</title><rect x='-14' y='-10' width='28' height='20' rx='6'/><path d='M-8,0 l4,-5 l4,5 l4,-5 l4,5'/></g>",
+                $st[$h['state']] ?? 'off', 236 + $k * 38, $e($h['name']));
+        }
+        if (count($heat)) {
+            $c3 .= "<text class='t-xs mut' x='218' y='52'>Defizitbeheizung</text>";
+        }
+        foreach ([['PCR12', 4], ['PCR13', 186]] as [$mx, $x]) {
+            $v = $actuator($mx);
+            if ($v !== null) {
+                $c3 .= sprintf("<text class='t-xs mut' x='%d' y='98'>Mischer %s</text><rect class='mb' x='%d' y='105' width='120' height='6' rx='3'/><rect class='mf%s' x='%d' y='105' width='%.1f' height='6' rx='3'/><text class='t-xs b' x='%d' y='112' text-anchor='end'>%s %%</text>",
+                    $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 120 * max(0, min(100, $v)) / 100, $x + 168, $n($v, 0));
+            }
+        }
+        foreach ($kPumps as $k => $pp) {
+            $c3 .= $pump(30 + $k * 66, 146, $pp, $short($pp['name']));
+        }
+        $mob[] = ['Kondensation / Freikühlung', 182, $c3];
+
+        // D: Werkzeugkühlung – Tanks, Saug-/Drucksammler, Pumpen mit FU
+        $d4 = '';
+        foreach ([['PCD31', 4], ['PCD51', 186]] as [$t, $x]) {
+            $l = $limit($t);
+            $lv = $l['v'] ?? null;
+            $d4 .= $tank($x, 4, 170, 74, $lv, (float) ($l['min'] ?? 0), (float) ($l['max'] ?? 0), 'Tank ' . $t, $lv !== null ? $n($lv, 0) . ' cm' : '–', '');
+        }
+        $d4 .= $pipe('M89,78 L89,98', 'cold', $wkOn) . $pipe('M271,78 L271,98', 'cold', $wkOn) . $pipe('M40,98 L330,98', 'cold', $wkOn) . $pipe('M40,212 L330,212', 'cons', $wkOn);
+        $d4 .= "<text class='t-xs mut' x='2' y='102'>Saug</text><text class='t-xs mut' x='2' y='216'>Druck</text>";
+        foreach ($wkPumps as $k => $pp) {
+            $bx = 70 + $k * 110;
+            $on = $pp['state'] === 'on';
+            $d4 .= $pipe("M$bx,98 L$bx,212", $on ? 'cons' : 'cold', $on);
+            $d4 .= $pump($bx, 122, $pp, '');
+            $pct = ($on && $fu !== null) ? max(0.0, min(100.0, $fu)) : null;
+            $d4 .= sprintf("<g class='fu f-%s'><title>%s</title><rect class='fbx' x='%d' y='146' width='84' height='30' rx='8'/><text class='t-xs' x='%d' y='162'>FU %d</text><text class='t-xs b' x='%d' y='162' text-anchor='end'>%s</text><rect class='fub' x='%d' y='168' width='72' height='3' rx='1.5'/><rect class='fuf' x='%d' y='168' width='%.1f' height='3' rx='1.5'/></g>",
+                $st[$pp['state']] ?? 'off', $e($pp['name']), $bx - 42, $bx - 35, $k + 1, $bx + 35, $pct !== null ? $n($pct, 1) . ' %' : ($pp['state'] === 'fault' ? 'Stör.' : 'aus'), $bx - 36, $bx - 36, 72 * ($pct ?? 0) / 100);
+        }
+        $d4 .= "<g class='gauge' transform='translate(343,212)'><circle r='10'/><path d='M0,0 L5,-5'/></g>";
+        $d4 .= $badge(180, 246, $n($this->read('SupplyPressureID'), 2) . ' bar' . ($psp !== null ? ' · SW ' . $n($this->scaleRaw($this->ReadPropertyInteger('PressureSetpointID'), $psp, $this->ReadPropertyFloat('PressureSetpointFactor')), 2) . ' bar' : ''));
+        $mob[] = ['Werkzeugkühlung', 256, $d4];
+
+        // E: Wärmerückgewinnung
+        $e5 = $tank(4, 4, 190, 66, $wrgLevel, $this->ReadPropertyFloat('TankLevelMin'), $this->ReadPropertyFloat('TankLevelMax'),
+            'Tank WRG PCD21', $wrgLevel !== null ? $n($wrgLevel, 0) . ' cm' : '–', $n($this->read('TankTempID')) . ' °C');
+        if (count($lh)) {
+            $e5 .= sprintf("<text class='t-xs mut' x='206' y='12'>Luftheizgeräte %d/%d</text>", $cntOn($lh), count($lh));
+            foreach ($lh as $k => $f) {
+                $e5 .= $fan(218 + ($k % 3) * 28, 32 + intdiv($k, 3) * 27, 11, $f['state'], $f['name']);
+            }
+        }
+        foreach ($wrgPumps as $k => $pp) {
+            $e5 .= $pump(322, 20 + $k * 40, $pp, $short($pp['name']));
+        }
+        $mob[] = ['Wärmerückgewinnung', 98, $e5];
+
+        // F: Verbraucher Werkzeugkühlung
+        $f6 = '';
+        foreach ($circ as $k => [$title2, , $vlP, $rlP, $flP, $q, $lk]) {
+            $y = 2 + $k * 84;
+            $vl = $this->read($vlP);
+            $rl = $this->read($rlP);
+            $fl = $this->read($flP);
+            $f6 .= sprintf("<rect class='card' x='1' y='%d' width='358' height='78' rx='10'/><text class='t-md' x='14' y='%d'>%s</text><text class='t-lg' x='348' y='%d' text-anchor='end'>%s</text>",
+                $y, $y + 22, $e($title2), $y + 25, $q !== null ? $n($q, 0) . ' kW' : '–');
+            $vals2 = [['VL', $vl !== null ? $n($vl) . ' °C' : '–'], ['RL', $rl !== null ? $n($rl) . ' °C' : '–'],
+                ['ΔT', ($vl !== null && $rl !== null) ? $n($rl - $vl, 2) . ' K' : '–'], ['Durchfluss', $fl !== null ? $n($fl, 0) . ' m³/h' : '–']];
+            foreach ($vals2 as $j => [$lbl, $val]) {
+                $f6 .= sprintf("<text class='t-xs mut' x='%d' y='%d'>%s</text><text class='t-sm b' x='%d' y='%d'>%s</text>", 14 + $j * 86, $y + 46, $lbl, 14 + $j * 86, $y + 64, $e($val));
+            }
+        }
+        $mob[] = ['Verbraucher Werkzeugkühlung', 2 + count($circ) * 84, $f6];
+
+        $mobHtml = '';
+        foreach ($mob as [$mt, $mh, $content]) {
+            $mobHtml .= "<div class='mc'><div class='mt'>" . $e($mt) . "</div><svg viewBox='0 0 360 $mh' xmlns='http://www.w3.org/2000/svg'>$content</svg></div>";
+        }
+
         $title = $e($this->ReadPropertyString('TileTitle'));
         $mode = self::MODE_TEXT[$d['mode']];
         $stTxt = self::LEVEL_TEXT[$d['level']];
         $stand = date('d.m.Y H:i', $d['now']);
         $font = $this->fontCSS();
+        $anim = $this->ReadPropertyBoolean('SchemaAnimation') ? '' : ' noanim';
 
         return <<<HTML
 <style>
@@ -2459,21 +2698,39 @@ HTML;
   .fu.f-on .fbx{stroke:var(--ok);fill:#f1faf3} .fu.f-on .fuf{fill:var(--ok)}
   .fu.f-flt .fbx{stroke:var(--krit);fill:#fde4e4}
   .gauge circle{fill:#ffffff;stroke:var(--mut);stroke-width:1.5} .gauge path{stroke:var(--krit);stroke-width:2;stroke-linecap:round}
-  .ld{stroke-width:2} .ld.f-on{fill:var(--ok)} .ld.f-off{fill:var(--off)} .ld.f-lck{fill:var(--pruefen)} .ld.f-flt{fill:var(--krit)}
+  .ld{stroke-width:2}
+  .mob{display:none}
+  .mc{background:#f6f8fc;border:1px solid var(--line);border-radius:12px;padding:8px 8px 4px}
+  .mt{font-size:11.5px;font-weight:600;color:var(--mut);margin:0 0 4px 4px}
+  .mob svg{min-width:0}
+  .noanim .pipe.flow,.noanim .fan.f-on .bl{animation:none}
+  @media (prefers-reduced-motion:reduce){.pipe.flow,.fan.f-on .bl{animation:none}}
+  /* Smartphone: Hochkant-Ansicht, kompakter Kopf, keine Animationen (Akku/CPU) */
+  @container (max-width:640px){
+    .desk{display:none}
+    .mob{display:flex;flex-direction:column;gap:8px}
+    .w{padding:10px;border-radius:12px}
+    .hd{margin-bottom:8px;gap:4px 8px}
+    .hd h1{font-size:15px}
+    .hd .stand{font-size:10.5px;width:100%;order:3}
+    .pill{font-size:10px;padding:2px 7px}
+    .pipe.flow,.fan.f-on .bl{animation:none}
+  } .ld.f-on{fill:var(--ok)} .ld.f-off{fill:var(--off)} .ld.f-lck{fill:var(--pruefen)} .ld.f-flt{fill:var(--krit)}
 </style>
-<div class="w">
+<div class="w$anim">
   <div class="hd">
     <h1>$title · Anlagenschema</h1>
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill p-info">$mode</span>
     <span class="stand">Stand $stand</span>
   </div>
-  <div class="sc">
+  <div class="sc desk">
     <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Anlagenschema Kältezentrale">
       $svgBack
       $svg
     </svg>
   </div>
+  <div class="mob">$mobHtml</div>
 </div>
 HTML;
     }

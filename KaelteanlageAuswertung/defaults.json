@@ -6,8 +6,8 @@
    "VariableID": 24776,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
-   "SetpointID": 52980
+   "HoursID": 51843,
+   "SetpointID": 39873
   },
   {
    "Name": "PCD56",
@@ -15,8 +15,8 @@
    "VariableID": 54536,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
-   "SetpointID": 27807
+   "HoursID": 53738,
+   "SetpointID": 10313
   },
   {
    "Name": "PCD57",
@@ -24,8 +24,8 @@
    "VariableID": 34283,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
-   "SetpointID": 40595
+   "HoursID": 14688,
+   "SetpointID": 16061
   },
   {
    "Name": "Pumpe P693 (PCC11-AP001)",
@@ -33,7 +33,7 @@
    "VariableID": 17839,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 58332,
    "SetpointID": 0
   },
   {
@@ -42,7 +42,7 @@
    "VariableID": 29775,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 41065,
    "SetpointID": 0
   },
   {
@@ -51,7 +51,7 @@
    "VariableID": 53042,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 31955,
    "SetpointID": 0
   },
   {
@@ -60,7 +60,7 @@
    "VariableID": 33368,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 40139,
    "SetpointID": 0
   },
   {
@@ -69,7 +69,7 @@
    "VariableID": 44335,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 28466,
    "SetpointID": 0
   },
   {
@@ -78,7 +78,7 @@
    "VariableID": 36722,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 58729,
    "SetpointID": 0
   },
   {
@@ -87,7 +87,7 @@
    "VariableID": 46436,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 28687,
    "SetpointID": 0
   },
   {
@@ -96,7 +96,7 @@
    "VariableID": 13460,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 59793,
    "SetpointID": 0
   },
   {
@@ -105,7 +105,7 @@
    "VariableID": 26470,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 27373,
    "SetpointID": 0
   },
   {
@@ -114,7 +114,7 @@
    "VariableID": 46062,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 37886,
    "SetpointID": 0
   },
   {
@@ -123,7 +123,7 @@
    "VariableID": 43498,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 43346,
    "SetpointID": 0
   },
   {
@@ -132,7 +132,7 @@
    "VariableID": 41223,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 23607,
    "SetpointID": 0
   },
   {
@@ -141,7 +141,7 @@
    "VariableID": 37705,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 46219,
    "SetpointID": 0
   },
   {
@@ -150,7 +150,7 @@
    "VariableID": 50853,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 27562,
    "SetpointID": 0
   },
   {
@@ -159,7 +159,7 @@
    "VariableID": 44471,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 41697,
    "SetpointID": 0
   },
   {
@@ -168,7 +168,7 @@
    "VariableID": 11146,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 46368,
    "SetpointID": 0
   },
   {
@@ -177,7 +177,7 @@
    "VariableID": 43520,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 35417,
    "SetpointID": 0
   },
   {
@@ -186,7 +186,7 @@
    "VariableID": 48688,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 26631,
    "SetpointID": 0
   },
   {
@@ -195,7 +195,7 @@
    "VariableID": 48529,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 57214,
    "SetpointID": 0
   },
   {
@@ -204,7 +204,7 @@
    "VariableID": 35223,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 51502,
    "SetpointID": 0
   },
   {
@@ -213,7 +213,7 @@
    "VariableID": 37496,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 58079,
    "SetpointID": 0
   },
   {
@@ -222,7 +222,7 @@
    "VariableID": 56102,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 41111,
    "SetpointID": 0
   },
   {
@@ -231,7 +231,7 @@
    "VariableID": 25777,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 16269,
    "SetpointID": 0
   },
   {
@@ -240,7 +240,7 @@
    "VariableID": 14842,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 18321,
    "SetpointID": 0
   },
   {
@@ -249,7 +249,7 @@
    "VariableID": 15572,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 30947,
    "SetpointID": 0
   },
   {
@@ -258,7 +258,7 @@
    "VariableID": 42184,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 35745,
    "SetpointID": 0
   },
   {
@@ -267,7 +267,7 @@
    "VariableID": 30287,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 35023,
    "SetpointID": 0
   },
   {
@@ -276,7 +276,7 @@
    "VariableID": 45315,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 41541,
    "SetpointID": 0
   },
   {
@@ -285,7 +285,7 @@
    "VariableID": 32740,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 14173,
    "SetpointID": 0
   },
   {
@@ -294,7 +294,7 @@
    "VariableID": 30411,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 27692,
    "SetpointID": 0
   },
   {
@@ -303,7 +303,7 @@
    "VariableID": 27872,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 33622,
    "SetpointID": 0
   },
   {
@@ -312,7 +312,7 @@
    "VariableID": 57264,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 30990,
    "SetpointID": 0
   },
   {
@@ -321,7 +321,7 @@
    "VariableID": 17721,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 30291,
    "SetpointID": 0
   },
   {
@@ -330,7 +330,7 @@
    "VariableID": 18793,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 19786,
    "SetpointID": 0
   },
   {
@@ -339,7 +339,7 @@
    "VariableID": 20586,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 45021,
    "SetpointID": 0
   },
   {
@@ -348,7 +348,7 @@
    "VariableID": 10118,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 46002,
    "SetpointID": 0
   },
   {
@@ -357,7 +357,7 @@
    "VariableID": 46749,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 22841,
    "SetpointID": 0
   },
   {
@@ -366,7 +366,7 @@
    "VariableID": 32655,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 35668,
    "SetpointID": 0
   },
   {
@@ -402,7 +402,7 @@
    "VariableID": 15195,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 53733,
    "SetpointID": 0
   },
   {
@@ -411,7 +411,7 @@
    "VariableID": 32406,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 40838,
    "SetpointID": 0
   },
   {
@@ -420,7 +420,7 @@
    "VariableID": 57319,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 19899,
    "SetpointID": 0
   },
   {
@@ -429,7 +429,7 @@
    "VariableID": 44707,
    "PowerID": 0,
    "CounterID": 0,
-   "HoursID": 0,
+   "HoursID": 35646,
    "SetpointID": 0
   },
   {
@@ -1005,7 +1005,7 @@
   {
    "Name": "Kondensationskühlung Tank PCD12",
    "ActualID": 39253,
-   "SetpointID": 45722,
+   "SetpointID": 30646,
    "Factor": 0.1,
    "Tolerance": 2.0,
    "Minutes": 30,
@@ -1014,7 +1014,7 @@
   {
    "Name": "Freikühler PCD21 Rücklauf",
    "ActualID": 59126,
-   "SetpointID": 35803,
+   "SetpointID": 19398,
    "Factor": 0.1,
    "Tolerance": 2.0,
    "Minutes": 30,
@@ -1023,7 +1023,7 @@
   {
    "Name": "Freikühler PCD22 Rücklauf",
    "ActualID": 13837,
-   "SetpointID": 24652,
+   "SetpointID": 37572,
    "Factor": 0.1,
    "Tolerance": 2.0,
    "Minutes": 30,
@@ -1032,7 +1032,7 @@
   {
    "Name": "Werkzeugkühlung Vorlauf Kreis 1",
    "ActualID": 37202,
-   "SetpointID": 33535,
+   "SetpointID": 26936,
    "Factor": 0.1,
    "Tolerance": 1.5,
    "Minutes": 30,
@@ -1041,7 +1041,7 @@
   {
    "Name": "Werkzeugkühlung Vorlauf Kreis 2",
    "ActualID": 10299,
-   "SetpointID": 33535,
+   "SetpointID": 26936,
    "Factor": 0.1,
    "Tolerance": 1.5,
    "Minutes": 30,
@@ -1051,7 +1051,7 @@
  "Actuators": [
   {
    "Name": "Druckregler Werkzeugkühlung (FU)",
-   "VariableID": 50022,
+   "VariableID": 44333,
    "Factor": 0.1,
    "Threshold": 99.5,
    "Minutes": 30,
@@ -1059,7 +1059,7 @@
   },
   {
    "Name": "Mischer Kondensation PCR12-AA101",
-   "VariableID": 17555,
+   "VariableID": 46355,
    "Factor": 0.1,
    "Threshold": 99.0,
    "Minutes": 60,
@@ -1067,7 +1067,7 @@
   },
   {
    "Name": "Mischer Kondensation PCR13-AA101",
-   "VariableID": 29294,
+   "VariableID": 46774,
    "Factor": 0.1,
    "Threshold": 99.0,
    "Minutes": 60,
