@@ -45,6 +45,8 @@ class KaelteanlageEnPI extends IPSModule
         $this->RegisterPropertyInteger('EndYear', 0);               // 0 = aktuelles Jahr
         $this->RegisterPropertyInteger('ArchiveStartYear', 2026);
         $this->RegisterPropertyBoolean('AutoFreeze', true);
+        $this->RegisterPropertyBoolean('EstimateAux', true);        // fehlende Pumpen + Steuerung ergänzen
+        $this->RegisterPropertyFloat('AuxShareFixed', 0.0);         // % fest vorgeben, 0 = Mittelwert der vollständigen Monate
         $this->RegisterPropertyInteger('UpdateInterval', 60);       // Minuten
 
         // Historie (vorbelegt mit den Werten aus dem Energiebericht)
@@ -197,6 +199,48 @@ class KaelteanlageEnPI extends IPSModule
         return $msg;
     }
 
+    /**
+     * Ein Jahr (ab „Fortführung ab Jahr“) neu aus der Quelle übernehmen: Monatszeilen dieses Jahres in der Historie
+     * löschen und abgeschlossene Monate neu übernehmen – z. B. nachdem Pumpen + Steuerung ergänzt wurden.
+     */
+    public function RebuildYear(int $Year): string
+    {
+        if ($Year < $this->ReadPropertyInteger('ArchiveStartYear')) {
+            return "$Year liegt vor „Fortführung ab Jahr“ – Berichtswerte werden nicht überschrieben.";
+        }
+        $rows = json_decode($this->ReadPropertyString('ManualValues'), true) ?: [];
+        $keep = array_values(array_filter($rows, static fn ($r) => (int) $r['Year'] !== $Year || (int) $r['Month'] === 0));
+        $removed = count($rows) - count($keep);
+        IPS_SetProperty($this->InstanceID, 'ManualValues', (string) json_encode($keep));
+        IPS_ApplyChanges($this->InstanceID);
+        return "$Year: $removed Monat(e) aus der Historie entfernt. " . $this->FreezeCompletedMonths();
+    }
+
+    /** Zeigt den verwendeten Anteil Pumpen + Steuerung, die Referenzmonate und die ergänzten Monate. */
+    public function GetAuxInfo(): string
+    {
+        if ($this->ReadPropertyInteger('SourceMode') !== self::SRC_KAW) {
+            return 'Nur bei Quelle „Kälteanlage Auswertung“.';
+        }
+        $a = $this->auxShare($this->kawHistory());
+        $t = 'Anteil Pumpen + Steuerung: ' . ($a['share'] === null ? 'nicht ermittelbar (keine vollständigen Monate)' : $this->fmt($a['share'] * 100, 1) . ' %' . ($a['fixed'] ? ' (fest vorgegeben)' : ' (Mittelwert)')) . "\n";
+        $t .= 'Vollständige Monate: ';
+        $parts = [];
+        foreach ($a['ref'] as $k => $v) {
+            $parts[] = $k . ' ' . $this->fmt($v * 100, 1) . ' %';
+        }
+        $t .= (count($parts) ? implode(', ', $parts) : '–') . "\n";
+        $parts = [];
+        foreach ($a['missing'] as $k => $n) {
+            $parts[] = "$k ($n Tage)";
+        }
+        $t .= 'Ohne Pumpen + Steuerung (wird ergänzt): ' . (count($parts) ? implode(', ', $parts) : '–');
+        if (!$this->ReadPropertyBoolean('EstimateAux')) {
+            $t .= "\nErgänzen ist ausgeschaltet.";
+        }
+        return $t;
+    }
+
     public function GetVisualizationTile(): string
     {
         $data = $this->collectData();
@@ -228,6 +272,7 @@ class KaelteanlageEnPI extends IPSModule
                 's'    => array_fill(1, 12, null),   // Anteil 0…1
                 'run'  => array_fill(1, 12, false),  // laufender Monat
                 'part' => array_fill(1, 12, 0),      // > 0: Tage mit Daten (unvollständiger Monat)
+                'est'  => array_fill(1, 12, 0),      // > 0: Tage mit ergänztem Pumpenstrom
                 'cy'   => null,
                 'sy'   => null,
             ];
@@ -235,7 +280,7 @@ class KaelteanlageEnPI extends IPSModule
 
         // 1) Archiv / Auswertung
         if ($archY <= $endY) {
-            [$cons, $cov] = $this->readConsumption($archY, $endY);
+            [$cons, $cov, $est] = $this->readConsumption($archY, $endY);
             $total = $this->readMonthly($this->ReadPropertyInteger('TotalVariableID'), $this->ReadPropertyFloat('TotalFactor'), $archY, $endY);
             foreach ($cons as $y => $months) {
                 foreach ($months as $m => $v) {
@@ -244,6 +289,7 @@ class KaelteanlageEnPI extends IPSModule
                     }
                     $years[$y]['c'][$m] = $v;
                     $years[$y]['run'][$m] = ($y === $curY && $m === $curM);
+                    $years[$y]['est'][$m] = $est[$y][$m] ?? 0;
                     $days = (int) date('t', mktime(0, 0, 0, $m, 1, $y));
                     if (!$years[$y]['run'][$m] && isset($cov[$y][$m]) && $cov[$y][$m] < $days) {
                         $years[$y]['part'][$m] = $cov[$y][$m];
@@ -281,6 +327,7 @@ class KaelteanlageEnPI extends IPSModule
                 $years[$y]['c'][$m] = $c;
                 $years[$y]['run'][$m] = false;
                 $years[$y]['part'][$m] = 0;
+                $years[$y]['est'][$m] = 0;
             }
             if ($s > 0) {
                 $years[$y]['s'][$m] = $s / 100;
@@ -326,32 +373,88 @@ class KaelteanlageEnPI extends IPSModule
         return $years;
     }
 
-    /** Strom Kälte je Monat: [[Jahr][Monat] => kWh, [Jahr][Monat] => Tage mit Daten (nur Auswertung)] */
+    /**
+     * Strom Kälte je Monat: [ [Jahr][Monat] => kWh, [Jahr][Monat] => Tage mit Daten, [Jahr][Monat] => Tage mit ergänztem Pumpenstrom ].
+     * Quelle Auswertung: Tageswert = Kältemaschinen (ela) + Pumpen/Steuerung (eln). Fehlt eln an einem Tag mit ela,
+     * wird er über den mittleren Pumpen-Anteil ergänzt (siehe auxShare()).
+     */
     private function readConsumption(int $from, int $to): array
     {
         if ($this->ReadPropertyInteger('SourceMode') === self::SRC_VAR) {
-            return [$this->readMonthly($this->ReadPropertyInteger('ConsumptionVariableID'), $this->ReadPropertyFloat('ConsumptionFactor'), $from, $to), []];
+            return [$this->readMonthly($this->ReadPropertyInteger('ConsumptionVariableID'), $this->ReadPropertyFloat('ConsumptionFactor'), $from, $to), [], []];
         }
-        $kaw = $this->kawID();
-        if ($kaw === 0 || !function_exists('KAW_GetHistory')) {
-            return [[], []];
-        }
-        $hist = json_decode((string) @KAW_GetHistory($kaw), true);
+        $hist = $this->kawHistory();
+        $aux = $this->ReadPropertyBoolean('EstimateAux') ? $this->auxShare($hist)['share'] : null;
         $sum = [];
         $cov = [];
-        foreach (is_array($hist) ? $hist : [] as $r) {
-            if (!isset($r['d']) || ($r['el'] ?? null) === null) {
-                continue;
-            }
+        $est = [];
+        foreach ($hist as $r) {
             $y = (int) substr((string) $r['d'], 0, 4);
             $m = (int) substr((string) $r['d'], 5, 2);
             if ($y < $from || $y > $to || $m < 1) {
                 continue;
             }
-            $sum[$y][$m] = ($sum[$y][$m] ?? 0.0) + (float) $r['el'];
+            $ela = isset($r['ela']) ? (float) $r['ela'] : null;
+            $eln = isset($r['eln']) ? (float) $r['eln'] : null;
+            $el = ($r['el'] ?? null) !== null ? (float) $r['el'] : null;
+            if ($aux !== null && $ela !== null && $ela > 0 && ($eln === null || $eln <= 0)) {
+                $el = $ela / (1 - $aux);   // Kältemaschinen + geschätzter Anteil Pumpen + Steuerung
+                $est[$y][$m] = ($est[$y][$m] ?? 0) + 1;
+            }
+            if ($el === null) {
+                continue;
+            }
+            $sum[$y][$m] = ($sum[$y][$m] ?? 0.0) + $el;
             $cov[$y][$m] = ($cov[$y][$m] ?? 0) + 1;
         }
-        return [$sum, $cov];
+        return [$sum, $cov, $est];
+    }
+
+    /** Tageshistorie der Auswertung (nur Zeilen mit Datum) */
+    private function kawHistory(): array
+    {
+        $kaw = $this->kawID();
+        if ($kaw === 0 || !function_exists('KAW_GetHistory')) {
+            return [];
+        }
+        $hist = json_decode((string) @KAW_GetHistory($kaw), true);
+        return array_values(array_filter(is_array($hist) ? $hist : [], static fn ($r) => is_array($r) && isset($r['d'])));
+    }
+
+    /**
+     * Anteil Pumpen + Steuerung am Strom der Kältezentrale: Mittelwert der Monatsanteile aller vollständigen Monate
+     * (mind. 20 Tage, an jedem Tag Kältemaschinen und Pumpen/Steuerung vorhanden) oder fester Wert aus der Instanz.
+     */
+    private function auxShare(array $hist): array
+    {
+        $fixed = $this->ReadPropertyFloat('AuxShareFixed');
+        $mon = [];
+        foreach ($hist as $r) {
+            $k = substr((string) $r['d'], 0, 7);
+            $ela = isset($r['ela']) ? (float) $r['ela'] : 0.0;
+            $eln = isset($r['eln']) ? (float) $r['eln'] : 0.0;
+            $mon[$k] = $mon[$k] ?? ['ela' => 0.0, 'eln' => 0.0, 'ok' => 0, 'miss' => 0];
+            if ($ela > 0 && $eln > 0) {
+                $mon[$k]['ela'] += $ela;
+                $mon[$k]['eln'] += $eln;
+                $mon[$k]['ok']++;
+            } elseif ($ela > 0) {
+                $mon[$k]['miss']++;
+            }
+        }
+        $ref = [];
+        $missing = [];
+        foreach ($mon as $k => $v) {
+            if ($v['miss'] > 0) {
+                $missing[$k] = $v['miss'];
+            } elseif ($v['ok'] >= 20) {
+                $ref[$k] = $v['eln'] / ($v['eln'] + $v['ela']);
+            }
+        }
+        ksort($ref);
+        ksort($missing);
+        $share = $fixed > 0 ? min(0.9, $fixed / 100) : (count($ref) ? array_sum($ref) / count($ref) : null);
+        return ['share' => $share, 'fixed' => $fixed > 0, 'ref' => $ref, 'missing' => $missing];
     }
 
     /** Monatswerte eines Zählers aus dem Archiv: [Jahr][Monat] => kWh */
@@ -443,6 +546,7 @@ class KaelteanlageEnPI extends IPSModule
                 's'    => array_map(static fn ($v) => $v === null ? null : round($v * 100, 3), array_values($d['s'])),
                 'run'  => array_values($d['run']),
                 'part' => array_values($d['part']),
+                'est'  => array_values($d['est']),
                 'cy'   => $d['cy'] === null ? null : round($d['cy'], 1),
                 'sy'   => $d['sy'] === null ? null : round($d['sy'] * 100, 3),
             ];
@@ -459,6 +563,16 @@ class KaelteanlageEnPI extends IPSModule
         $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES);
         $ico = self::DETAIL_ICON;
         $sum = $this->summary($data);
+        $auxShare = null;
+        $auxNote = '';
+        $anyEst = false;
+        foreach ($data as $d) {
+            $anyEst = $anyEst || array_sum($d['est']) > 0;
+        }
+        if ($anyEst) {
+            $auxShare = $this->auxShare($this->kawHistory())['share'];
+            $auxNote = ' (Ø-Anteil ' . $this->fmt(($auxShare ?? 0) * 100, 1) . ' %)';
+        }
         $y = $sum['y'];
 
         // ---------- Farbskala ----------
@@ -549,6 +663,9 @@ class KaelteanlageEnPI extends IPSModule
                 } elseif ($d['part'][$m] > 0) {
                     $mark = ' part';
                     $tit = " title='unvollständig: " . $d['part'][$m] . ' von ' . date('t', mktime(0, 0, 0, $m, 1, $yy)) . " Tagen'";
+                } elseif ($d['est'][$m] > 0) {
+                    $mark = ' est';
+                    $tit = " title='Pumpen + Steuerung an " . $d['est'][$m] . " Tagen ergänzt (Ø-Anteil " . $this->fmt(($auxShare ?? 0) * 100, 1) . " %)'";
                 }
                 $rowsC .= "<td class='n$mark'$tit>" . ($c === null ? '' : $this->fmt($c, 0)) . '</td>';
                 $rowsS .= "<td class='n$mark'$tit>" . ($s === null ? ($c !== null && $d['part'][$m] > 0 ? '–' : '') : $this->heatChip($s, $scM)) . '</td>';
@@ -649,6 +766,7 @@ class KaelteanlageEnPI extends IPSModule
   td.run{font-style:italic;color:var(--info)}
   td.part{color:var(--mut)}
   td.part::after{content:"*"}
+  td.est::before{content:"≈ ";color:var(--mut);font-weight:400}
   td.empty{text-align:left;color:var(--mut)}
   .hm{display:inline-block;min-width:52px;text-align:right;border-radius:6px;padding:2px 7px;font-weight:600}
   td.b .hm{font-weight:700}
@@ -717,7 +835,7 @@ class KaelteanlageEnPI extends IPSModule
   <div class="card">
     <h2>Anteil Kälte am Gesamtstrom$iS$legend</h2>
     <div class="tw"><table>$head$rowsS</table></div>
-    <div class="note"><b>kursiv</b> = laufender Monat · * = unvollständiger Monat (Tageswerte fehlen, kein Anteil) · Vergleiche mit dem Vorjahr nur über abgeschlossene Monate · Zeile antippen für Monatsverlauf</div>
+    <div class="note"><b>kursiv</b> = laufender Monat · * = unvollständiger Monat (Tageswerte fehlen, kein Anteil) · ≈ = Pumpen + Steuerung ergänzt$auxNote · Vergleiche mit dem Vorjahr nur über abgeschlossene Monate · Zeile antippen für Monatsverlauf</div>
   </div>
   $bottom
 </div>

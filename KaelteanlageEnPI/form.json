@@ -109,6 +109,20 @@
                     "type": "CheckBox",
                     "name": "AutoFreeze",
                     "caption": "Abgeschlossene Monate automatisch in die Historie übernehmen (am 2. des Folgemonats)"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "EstimateAux",
+                    "caption": "Fehlende Pumpen + Steuerung (EMU) ergänzen – über den mittleren Anteil der vollständigen Monate"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "AuxShareFixed",
+                    "caption": "Anteil Pumpen + Steuerung fest vorgeben (0 = Mittelwert)",
+                    "suffix": " %",
+                    "digits": 1,
+                    "minimum": 0,
+                    "maximum": 90
                 }
             ]
         },
@@ -354,8 +368,31 @@
         },
         {
             "type": "Button",
+            "caption": "Anteil Pumpen + Steuerung anzeigen",
+            "onClick": "echo KEP_GetAuxInfo($id);"
+        },
+        {
+            "type": "Button",
             "caption": "Abgeschlossene Monate in Historie übernehmen",
             "onClick": "echo KEP_FreezeCompletedMonths($id);"
+        },
+        {
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "NumberSpinner",
+                    "name": "RebuildYearValue",
+                    "caption": "Jahr",
+                    "minimum": 2000,
+                    "maximum": 2100,
+                    "value": 2026
+                },
+                {
+                    "type": "Button",
+                    "caption": "Jahr neu aus der Auswertung übernehmen (überschreibt dessen Monate in der Historie)",
+                    "onClick": "echo KEP_RebuildYear($id, $RebuildYearValue);"
+                }
+            ]
         },
         {
             "type": "Label",

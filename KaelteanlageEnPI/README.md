@@ -30,6 +30,13 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
 - **Fortführung:** Am 2. jedes Monats werden alle abgeschlossenen Monate automatisch in die Historie geschrieben
   (abschaltbar, manuell per Schaltfläche). Damit bleiben die Werte erhalten, auch wenn Archiv oder Tageshistorie (800 Tage) später kürzer werden.
   Monate mit Lücken in der Tageshistorie werden **nicht** übernommen und in der Kachel mit * markiert, für sie wird kein Anteil berechnet.
+- **Fehlende Pumpen + Steuerung ergänzen** (Standard: an): Hat die Auswertung an einem Tag Strom der Kältemaschinen, aber keinen EMU-Wert
+  (z. B. 2026 Januar–April), wird der Tag hochgerechnet: Strom Kälte = Kältemaschinen / (1 − Anteil Pumpen + Steuerung).
+  Der Anteil ist der **Mittelwert der Monatsanteile aller vollständigen Monate** (mind. 20 Tage mit beiden Messungen) oder ein fest
+  eingetragener Wert. Ergänzte Monate sind in der Kachel mit **≈** markiert. Schaltfläche „Anteil Pumpen + Steuerung anzeigen“ zeigt
+  den Mittelwert, die Referenzmonate und die ergänzten Monate (`KEP_GetAuxInfo($id)`).
+- **Jahr neu übernehmen:** Wurden falsche Monate schon in die Historie übernommen, löscht `KEP_RebuildYear($id, 2026)` (Schaltfläche)
+  die Monatszeilen dieses Jahres und übernimmt die abgeschlossenen Monate neu. Jahre vor „Fortführung ab Jahr“ (Berichtswerte) sind geschützt.
 - Der **laufende Monat** ist kursiv/blau. Alle Vergleiche mit dem Vorjahr laufen nur über **abgeschlossene Monate** (z. B. Jan–Nov gegen Jan–Nov).
 
 ## Kachel
@@ -58,4 +65,6 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
 KEP_Update(int $InstanzID);                              // neu berechnen
 KEP_FreezeCompletedMonths(int $InstanzID): string;       // abgeschlossene Monate in die Historie übernehmen
 KEP_GetTableData(int $InstanzID): string;                // alle Werte als JSON
+KEP_RebuildYear(int $InstanzID, int $Jahr): string;      // Jahr neu aus der Auswertung übernehmen
+KEP_GetAuxInfo(int $InstanzID): string;                  // Anteil Pumpen + Steuerung und ergänzte Monate
 ```
