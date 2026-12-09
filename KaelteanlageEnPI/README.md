@@ -11,7 +11,11 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
    - *Kälteanlage Auswertung* (Standard): Monatssummen aus der Tageshistorie der Auswertung (Strom gesamt = Kältemaschinen + Pumpen/Steuerung).
      Leer gelassen wird die erste gefundene Instanz „Kälteanlage Auswertung“ verwendet.
    - *Zählervariable*: archivierter kWh-Zähler (Faktor 0,001 bei Wh, z. B. Janitza).
-3. **Zähler Gesamtstrom** auswählen – Bezugsbasis für den Anteil (archiviert, Aggregation „Zähler“; Faktor wie oben).
+3. **Zähler Gesamtstrom** auswählen – Bezugsbasis für den Anteil: der **Zählerstand (Wirkarbeit, kWh/Wh)** des ganzen Werks,
+   **keine Wirkleistung**. Er muss archiviert sein (Aggregation „Zähler“; Faktor wie oben).
+   Schaltfläche **„Gesamtstrom prüfen“** zeigt Aggregation, ersten Archivtag und je Monat kWh und Tage mit Daten.
+   Monate, für die der Gesamtstrom nicht vollständig archiviert ist (z. B. Archivierung erst seit Dezember), bekommen **keinen Anteil** („–“);
+   ebenso Anteile ≥ 100 %. Fehlende Monate lassen sich unter **„Werte importieren“** nachtragen (Spalte Gesamtstrom, z. B. aus der Netzbetreiber-Abrechnung).
 4. Instanz in die **Kachel-Visualisierung** ziehen (Symcon ≥ 7.1). Für WebFront/HTML-Box: Variable **„EnPI Kühlung Übersicht“**.
 
 > Bitte prüfen, ob „Strom Kälte“ im Energiebericht dieselbe Abgrenzung hat wie die Auswertung (Kältemaschinen + Pumpen + Steuerung).
@@ -35,6 +39,13 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
   Der Anteil ist der **Mittelwert der Monatsanteile aller vollständigen Monate** (mind. 20 Tage mit beiden Messungen) oder ein fest
   eingetragener Wert. Ergänzte Monate sind in der Kachel mit **≈** markiert. Schaltfläche „Anteil Pumpen + Steuerung anzeigen“ zeigt
   den Mittelwert, die Referenzmonate und die ergänzten Monate (`KEP_GetAuxInfo($id)`).
+- **Werte importieren:** Zeilen `Jahr;Monat;Strom Kälte kWh;Anteil %;Gesamtstrom kWh;Hinweis` (deutsche Zahlen erlaubt, leere Felder behalten
+  den vorhandenen Wert). Beispiel nur Gesamtstrom: `2026;5;;;1.350.000`. Ein ausgefüllter **Hinweis** markiert den Monat als geschätzt (≈, Hinweis als Tooltip).
+- **Geprüfte Werte 2026** (mitgeliefert, beim Update einmalig in die Historie übernommen):
+  Mai–Nov wie gemessen; März/April gemessen ohne Pumpen + Steuerung und mit dem mittleren Anteil 48,1 % ergänzt
+  (85.618 → 164.967 kWh, 69.154 → 133.245 kWh); Januar (keine Messung) und Februar (nur Teilmessung) aus dem Vorjahresmonat ×
+  1,059 (Verhältnis Mai–Nov 2026/2025) geschätzt: 150.286 bzw. 146.821 kWh. Zur Plausibilität: März nach Vorjahresmethode 163.921 kWh.
+- **Vergleiche** mit dem Vorjahr laufen nur über Monate, die in beiden Jahren vollständig vorliegen (Beschriftung z. B. „Mai–Nov“).
 - **Jahr neu übernehmen:** Wurden falsche Monate schon in die Historie übernommen, löscht `KEP_RebuildYear($id, 2026)` (Schaltfläche)
   die Monatszeilen dieses Jahres und übernimmt die abgeschlossenen Monate neu. Jahre vor „Fortführung ab Jahr“ (Berichtswerte) sind geschützt.
 - Der **laufende Monat** ist kursiv/blau. Alle Vergleiche mit dem Vorjahr laufen nur über **abgeschlossene Monate** (z. B. Jan–Nov gegen Jan–Nov).
@@ -67,4 +78,6 @@ KEP_FreezeCompletedMonths(int $InstanzID): string;       // abgeschlossene Monat
 KEP_GetTableData(int $InstanzID): string;                // alle Werte als JSON
 KEP_RebuildYear(int $InstanzID, int $Jahr): string;      // Jahr neu aus der Auswertung übernehmen
 KEP_GetAuxInfo(int $InstanzID): string;                  // Anteil Pumpen + Steuerung und ergänzte Monate
+KEP_CheckTotal(int $InstanzID): string;                  // Gesamtstromzähler prüfen
+KEP_ImportValues(int $InstanzID, string $Text): string;  // Werte in die Historie übernehmen
 ```

@@ -182,21 +182,28 @@ function handleMessage(data) { if (window.__kepHandle) { window.__kepHandle(data
     Array.prototype.forEach.call($('dr').querySelectorAll('.rb'), function (b) { b.addEventListener('click', function () { cur = b.getAttribute('data-y'); drawYear(); }); });
 
     // Kennzahlen – Vergleich mit gleichen Monaten des Vorjahres
-    var last = 0; d.c.forEach(function (v, i) { if (v != null && !d.run[i]) { last = i + 1; } }); // laufender Monat zählt nicht
-    function ytd(x) { if (!x) { return [null, null]; } var c = 0, cs = 0, t = 0, n = 0; for (var i = 0; i < last; i++) { if (x.c[i] == null) { continue; } n++; c += x.c[i]; if (x.s[i]) { cs += x.c[i]; t += x.c[i] / x.s[i]; } } return [n ? c : null, t ? cs / t : null]; }
-    var full = last === 12;
-    var pv = full && p ? [p.cy, p.sy] : ytd(p);
-    var cv = full ? [d.cy, d.sy] : ytd(d);
-    var per = full ? '' : (last ? ' (Jan–' + MON[last - 1] + ')' : '');
+    // Vergleich nur über Monate, die in beiden Jahren vollständig vorliegen (laufender und unvollständige Monate zählen nicht)
+    function ok(x, i) { return !!x && x.c[i] != null && !x.run[i] && !(x.part[i] > 0); }
+    var mc = [], ms = [];
+    for (var i = 0; i < 12; i++) {
+      if (!ok(d, i)) { continue; }
+      if (!p || ok(p, i)) { mc.push(i); }
+      if (d.s[i] != null && (!p || (ok(p, i) && p.s[i] != null))) { ms.push(i); }
+    }
+    function sumC(x, set) { if (!x || !set.length) { return null; } var c = 0; set.forEach(function (i) { c += x.c[i]; }); return c; }
+    function share(x, set) { if (!x || !set.length) { return null; } var c = 0, t = 0; set.forEach(function (i) { c += x.c[i]; t += x.c[i] / x.s[i]; }); return t ? c / t : null; }
+    function rng(set) { var n = set.length; if (!n || n === 12) { return ''; } return set[n - 1] - set[0] === n - 1 ? ' (' + MON[set[0]] + (n > 1 ? '–' + MON[set[n - 1]] : '') + ')' : ' (' + n + ' Monate)'; }
+    var cv = [sumC(d, mc), share(d, ms)], pv = [sumC(p, mc), share(p, ms)];
+    var perC = rng(mc), perS = rng(ms);
     var best = null, worst = null;
     d.s.forEach(function (v, i) { if (v == null) { return; } if (best === null || v < d.s[best]) { best = i; } if (worst === null || v > d.s[worst]) { worst = i; } });
     var dS = cv[1] != null && pv[1] != null ? cv[1] - pv[1] : null;
     var dC = cv[0] != null && pv[0] ? (cv[0] / pv[0] - 1) * 100 : null;
     var stats = [
-      ['Strom Kälte' + (per || ' ' + cur), cv[0] == null ? '–' : num(cv[0] / 1000, 1) + ' MWh', ''],
+      ['Strom Kälte' + (perC || ' ' + cur), cv[0] == null ? '–' : num(cv[0] / 1000, 1) + ' MWh', ''],
       ['Vorjahr gleicher Zeitraum', pv[0] == null ? '–' : num(pv[0] / 1000, 1) + ' MWh', ''],
       ['Veränderung Strom', dC == null ? '–' : (dC > 0 ? '+' : '') + num(dC, 1) + ' %', dC == null ? '' : (dC <= 0 ? 'ok' : 'pruefen')],
-      ['Anteil Kälte' + (per || ' ' + cur), cv[1] == null ? '–' : num(cv[1], 1) + ' %', ''],
+      ['Anteil Kälte' + (perS || ' ' + cur), cv[1] == null ? '–' : num(cv[1], 1) + ' %', ''],
       ['Anteil Vorjahr', pv[1] == null ? '–' : num(pv[1], 1) + ' %', ''],
       ['Veränderung Anteil', dS == null ? '–' : (dS > 0 ? '+' : '') + num(dS, 1) + ' Pp.', dS == null ? '' : (dS <= 0 ? 'ok' : 'pruefen')],
       ['Niedrigster Anteil', best == null ? '–' : MON[best] + ' · ' + num(d.s[best], 1) + ' %', ''],
@@ -208,7 +215,7 @@ function handleMessage(data) { if (window.__kepHandle) { window.__kepHandle(data
     var hasPart = d.part.some(function (x) { return x > 0; }), hasRun = d.run.some(function (x) { return x; });
     var estM = []; (d.est || []).forEach(function (x, i) { if (x > 0) { estM.push(MON[i]); } });
     if (hasRun || hasPart || estM.length) { h += '<div class="note">' + (hasRun ? 'Der laufende Monat ist noch nicht abgeschlossen. ' : '') +
-      (estM.length ? 'Pumpen + Steuerung ergänzt (≈): ' + estM.join(', ') + '. ' : '') + (hasPart ? 'Monate mit * sind unvollständig (fehlende Tageswerte in der Auswertung), für sie wird kein Anteil berechnet.' : '') + ' Vergleiche mit dem Vorjahr nur über abgeschlossene Monate.' + '</div>'; }
+      (estM.length ? 'Ergänzt/geschätzt (≈): ' + estM.join(', ') + '. ' : '') + (d.s.some(function (v, i) { return v == null && d.c[i] != null && !d.run[i]; }) ? 'Für Monate ohne Anteil fehlt der Gesamtstrom oder er ist unvollständig. ' : '') + (hasPart ? 'Monate mit * sind unvollständig (fehlende Tageswerte in der Auswertung), für sie wird kein Anteil berechnet.' : '') + ' Vergleiche mit dem Vorjahr nur über abgeschlossene Monate.' + '</div>'; }
 
     var panels = [
       {title: 'Stromverbrauch Kälte', u: 'kWh', k: 'bar', dg: 0, s: [p ? {n: py, c: C_PREV, d: p.c} : null, {n: cur, c: C_CUR, d: d.c, fade: d.c.map(function (v, i) { return d.run[i] || d.part[i] > 0; })}].filter(Boolean)},

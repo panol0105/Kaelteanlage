@@ -57,7 +57,7 @@
                         {
                             "type": "SelectVariable",
                             "name": "TotalVariableID",
-                            "caption": "Zähler Gesamtstrom (Bezugsbasis für den Anteil)",
+                            "caption": "Zähler Gesamtstrom Werk – Zählerstand in kWh/Wh (keine Leistung!)",
                             "width": "420px"
                         },
                         {
@@ -132,7 +132,7 @@
             "items": [
                 {
                     "type": "Label",
-                    "caption": "Vorbelegt mit 2020–2025 aus dem Energiebericht (Tabelle 14). Monat „Gesamt (Jahr)“ überschreibt die Jahresspalte. Anteil 0 = aus Gesamtstrom berechnen."
+                    "caption": "Vorbelegt mit 2020–2025 aus dem Energiebericht (Tabelle 14) und den geprüften Werten 2026. Monat „Gesamt (Jahr)“ überschreibt die Jahresspalte. Anteil 0 = aus Gesamtstrom berechnen (Spalte Gesamtstrom oder Archiv). Hinweis ausgefüllt = als geschätzt (≈) markiert."
                 },
                 {
                     "type": "List",
@@ -235,7 +235,7 @@
                         {
                             "caption": "Anteil (%)",
                             "name": "Share",
-                            "width": "auto",
+                            "width": "120px",
                             "add": 0,
                             "edit": {
                                 "type": "NumberSpinner",
@@ -243,6 +243,27 @@
                                 "minimum": 0,
                                 "maximum": 100,
                                 "suffix": " %"
+                            }
+                        },
+                        {
+                            "caption": "Gesamtstrom (kWh)",
+                            "name": "Total",
+                            "width": "170px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1,
+                                "minimum": 0,
+                                "suffix": " kWh"
+                            }
+                        },
+                        {
+                            "caption": "Hinweis",
+                            "name": "Note",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
                             }
                         }
                     ],
@@ -367,9 +388,41 @@
             "onClick": "KEP_Update($id);"
         },
         {
-            "type": "Button",
-            "caption": "Anteil Pumpen + Steuerung anzeigen",
-            "onClick": "echo KEP_GetAuxInfo($id);"
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "Button",
+                    "caption": "Gesamtstrom prüfen",
+                    "onClick": "echo KEP_CheckTotal($id);"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Anteil Pumpen + Steuerung anzeigen",
+                    "onClick": "echo KEP_GetAuxInfo($id);"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Werte importieren (z. B. Gesamtstrom je Monat vom Netzbetreiber)",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Eine Zeile je Monat: Jahr;Monat;Strom Kälte kWh;Anteil %;Gesamtstrom kWh;Hinweis – leere Felder = 0, deutsche Zahlen erlaubt. Gleiche Jahr/Monat-Einträge werden überschrieben. Ohne Strom Kälte (0) bleibt der vorhandene Wert erhalten."
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "ImportText",
+                    "caption": "Werte",
+                    "multiline": true,
+                    "width": "640px"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Werte übernehmen",
+                    "onClick": "echo KEP_ImportValues($id, $ImportText);"
+                }
+            ]
         },
         {
             "type": "Button",

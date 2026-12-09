@@ -21,6 +21,9 @@ class KaelteanlageEnPI extends IPSModule
     private const MON_LONG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     private const DETAIL_ICON = "<span class='dbtn'><svg viewBox='0 0 16 16'><path d='M2 13 L6 8 L9 10.5 L14 4'/></svg></span>";
 
+    /** Version der mitgelieferten Werte in history.json (Korrekturen werden einmalig in bestehende Instanzen übernommen) */
+    private const DEFAULTS_VERSION = 2;
+
     private const SRC_KAW = 0;
     private const SRC_VAR = 1;
 
@@ -69,6 +72,7 @@ class KaelteanlageEnPI extends IPSModule
         $this->RegisterPropertyBoolean('CreateKPIVariables', true);
 
         $this->RegisterAttributeString('LastFreeze', '');
+        $this->RegisterAttributeInteger('DefaultsVersion', 0);
         $this->RegisterTimer('Update', 0, 'KEP_Update($_IPS[\'TARGET\']);');
 
         if (method_exists($this, 'SetVisualizationType')) {
@@ -121,6 +125,9 @@ class KaelteanlageEnPI extends IPSModule
     /** Neu berechnen: HTML-Box, Kachel und Kennzahl-Variablen. */
     public function Update(): void
     {
+        if ($this->migrateDefaults()) {
+            return; // ApplyChanges hat bereits neu berechnet
+        }
         $this->autoFreezeIfDue();
         $data = $this->collectData();
         $html = $this->buildTile($data);
@@ -161,7 +168,7 @@ class KaelteanlageEnPI extends IPSModule
             return 'Archiv-Startjahr liegt in der Zukunft – nichts zu übernehmen.';
         }
         [$cons, $cov] = $this->readConsumption($from, $curY);
-        $total = $this->readMonthly($this->ReadPropertyInteger('TotalVariableID'), $this->ReadPropertyFloat('TotalFactor'), $from, $curY);
+        [$total, $tcov] = $this->readTotal($from, $curY);
 
         $added = 0;
         $skipped = [];
@@ -179,17 +186,14 @@ class KaelteanlageEnPI extends IPSModule
                     continue;
                 }
                 $c = $cons[$y][$m];
-                $t = $total[$y][$m] ?? 0.0;
-                $rows[] = ['Year' => $y, 'Month' => $m, 'Consumption' => round($c, 1), 'Share' => $t > 0 ? round($c / $t * 100, 3) : 0];
+                $t = $this->totalComplete($tcov, $y, $m) ? ($total[$y][$m] ?? 0.0) : 0.0;
+                $ok = $t > 0 && $c / $t < 1;
+                $rows[] = ['Year' => $y, 'Month' => $m, 'Consumption' => round($c, 1), 'Share' => $ok ? round($c / $t * 100, 3) : 0, 'Total' => $ok ? round($t, 1) : 0, 'Note' => ''];
                 $added++;
             }
         }
         if ($added > 0) {
-            usort($rows, static function ($a, $b) {
-                return [(int) $a['Year'], (int) $a['Month'] === 0 ? 13 : (int) $a['Month']] <=> [(int) $b['Year'], (int) $b['Month'] === 0 ? 13 : (int) $b['Month']];
-            });
-            IPS_SetProperty($this->InstanceID, 'ManualValues', (string) json_encode($rows));
-            IPS_ApplyChanges($this->InstanceID);
+            $this->saveHistory($rows);
         }
         $msg = $added . ' Monat(e) in die Historie übernommen.';
         if (count($skipped)) {
@@ -216,6 +220,89 @@ class KaelteanlageEnPI extends IPSModule
         return "$Year: $removed Monat(e) aus der Historie entfernt. " . $this->FreezeCompletedMonths();
     }
 
+    /**
+     * Werte in die Historie übernehmen (überschreibt gleiche Jahr/Monat-Einträge). Eine Zeile je Monat:
+     *   Jahr;Monat;Strom Kälte kWh;Anteil %;Gesamtstrom kWh;Hinweis
+     * Monat 0 = Jahreswert. Leere Felder = 0 (Anteil 0 = aus Gesamtstrom berechnen). Deutsche Zahlen (1.234,5) sind erlaubt.
+     */
+    public function ImportValues(string $Text): string
+    {
+        $rows = json_decode($this->ReadPropertyString('ManualValues'), true) ?: [];
+        $idx = [];
+        foreach ($rows as $i => $r) {
+            $idx[(int) $r['Year'] . '-' . (int) $r['Month']] = $i;
+        }
+        $n = 0;
+        $bad = [];
+        foreach (preg_split('/\R/', $Text) as $ln => $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#' || !preg_match('/^\d/', $line)) {
+                continue; // leer, Kommentar oder Kopfzeile
+            }
+            $f = array_map('trim', preg_split('/[;\t]/', $line));
+            $y = (int) $f[0];
+            $m = (int) ($f[1] ?? -1);
+            if (count($f) < 3 || $y < 2000 || $y > 2100 || $m < 0 || $m > 12) {
+                $bad[] = (string) ($ln + 1);
+                continue;
+            }
+            $row = ['Year' => $y, 'Month' => $m, 'Consumption' => $this->parseNum($f[2]), 'Share' => $this->parseNum($f[3] ?? ''),
+                'Total' => $this->parseNum($f[4] ?? ''), 'Note' => (string) ($f[5] ?? '')];
+            if (isset($idx["$y-$m"])) {
+                $old = $rows[$idx["$y-$m"]];
+                foreach (['Consumption', 'Share', 'Total', 'Note'] as $fld) {
+                    if (($row[$fld] === 0.0 || $row[$fld] === '') && isset($old[$fld])) {
+                        $row[$fld] = $old[$fld]; // leeres Feld: vorhandenen Wert behalten
+                    }
+                }
+                $rows[$idx["$y-$m"]] = $row;
+            } else {
+                $idx["$y-$m"] = count($rows);
+                $rows[] = $row;
+            }
+            $n++;
+        }
+        if ($n > 0) {
+            $this->saveHistory($rows);
+        }
+        return "$n Zeile(n) übernommen." . (count($bad) ? ' Nicht lesbar: Zeile ' . implode(', ', $bad) . '.' : '');
+    }
+
+    /** Prüft den Gesamtstromzähler: Archivierung, Aggregation, erster Archivtag, Monatswerte und Abdeckung. */
+    public function CheckTotal(): string
+    {
+        $vid = $this->ReadPropertyInteger('TotalVariableID');
+        $aid = $this->archiveID();
+        if ($vid <= 0 || !IPS_VariableExists($vid)) {
+            return 'Kein Zähler Gesamtstrom ausgewählt.';
+        }
+        $t = 'Variable: ' . IPS_GetName($vid) . " ($vid)\n";
+        if ($aid === 0 || !AC_GetLoggingStatus($aid, $vid)) {
+            return $t . 'Wird NICHT archiviert – im Archiv aktivieren (Aggregation „Zähler“).';
+        }
+        $agg = AC_GetAggregationType($aid, $vid);
+        $t .= 'Aggregation: ' . ($agg === 1 ? 'Zähler (richtig)' : 'Standard – für einen Zählerstand auf „Zähler“ umstellen; eine Leistung (kW/W) ist hier nicht geeignet') . "\n";
+        $t .= 'Aktueller Wert: ' . $this->fmt((float) GetValue($vid), 1) . ' × Faktor ' . $this->fmt($this->ReadPropertyFloat('TotalFactor'), 4) . "\n";
+        $from = $this->ReadPropertyInteger('ArchiveStartYear');
+        $days = @AC_GetAggregatedValues($aid, $vid, 1, mktime(0, 0, 0, 1, 1, $from - 5), time(), 0);
+        $first = null;
+        foreach (is_array($days) ? $days : [] as $r) {
+            $first = $first === null ? (int) $r['TimeStamp'] : min($first, (int) $r['TimeStamp']);
+        }
+        $t .= 'Erster Archivtag: ' . ($first === null ? 'keine Daten' : date('d.m.Y', $first)) . "\n";
+        [$vals, $cov] = $this->readTotal($from, (int) date('Y'));
+        for ($y = $from; $y <= (int) date('Y'); $y++) {
+            for ($m = 1; $m <= 12; $m++) {
+                if ($y === (int) date('Y') && $m > (int) date('n')) {
+                    break;
+                }
+                $t .= sprintf("%s %d: %s kWh, %d Tage%s\n", self::MON[$m - 1], $y, isset($vals[$y][$m]) ? $this->fmt($vals[$y][$m], 0) : '–',
+                    $cov[$y][$m] ?? 0, isset($vals[$y][$m]) && !$this->totalComplete($cov, $y, $m) ? ' (unvollständig → kein Anteil)' : '');
+            }
+        }
+        return $t . 'Fehlende Monate: Gesamtstrom (z. B. Netzbetreiber/Rechnung) über „Werte importieren“ in Spalte Gesamtstrom eintragen.';
+    }
+
     /** Zeigt den verwendeten Anteil Pumpen + Steuerung, die Referenzmonate und die ergänzten Monate. */
     public function GetAuxInfo(): string
     {
@@ -234,7 +321,7 @@ class KaelteanlageEnPI extends IPSModule
         foreach ($a['missing'] as $k => $n) {
             $parts[] = "$k ($n Tage)";
         }
-        $t .= 'Ohne Pumpen + Steuerung (wird ergänzt): ' . (count($parts) ? implode(', ', $parts) : '–');
+        $t .= 'Nur teilweise gemessen (wird ergänzt): ' . (count($parts) ? implode(', ', $parts) : '–');
         if (!$this->ReadPropertyBoolean('EstimateAux')) {
             $t .= "\nErgänzen ist ausgeschaltet.";
         }
@@ -267,21 +354,24 @@ class KaelteanlageEnPI extends IPSModule
         $years = [];
         for ($y = $startY; $y <= $endY; $y++) {
             $years[$y] = [
-                'c'    => array_fill(1, 12, null),   // Strom Kälte kWh
-                't'    => array_fill(1, 12, null),   // Gesamtstrom kWh
-                's'    => array_fill(1, 12, null),   // Anteil 0…1
-                'run'  => array_fill(1, 12, false),  // laufender Monat
-                'part' => array_fill(1, 12, 0),      // > 0: Tage mit Daten (unvollständiger Monat)
-                'est'  => array_fill(1, 12, 0),      // > 0: Tage mit ergänztem Pumpenstrom
-                'cy'   => null,
-                'sy'   => null,
+                'c'     => array_fill(1, 12, null),   // Strom Kälte kWh
+                't'     => array_fill(1, 12, null),   // Gesamtstrom kWh
+                's'     => array_fill(1, 12, null),   // Anteil 0…1
+                'run'   => array_fill(1, 12, false),  // laufender Monat
+                'part'  => array_fill(1, 12, 0),      // > 0: Tage mit Daten (Strom Kälte unvollständig)
+                'tpart' => array_fill(1, 12, 0),      // > 0: Tage mit Daten (Gesamtstrom unvollständig)
+                'est'   => array_fill(1, 12, 0),      // > 0: Tage mit ergänztem Teilstrom
+                'note'  => array_fill(1, 12, ''),     // Hinweis aus der Historie (z. B. geschätzt)
+                'bad'   => array_fill(1, 12, false),  // Anteil unplausibel (≥ 100 %)
+                'cy'    => null,
+                'sy'    => null,
             ];
         }
 
-        // 1) Archiv / Auswertung
+        // 1) Auswertung / Archiv
         if ($archY <= $endY) {
             [$cons, $cov, $est] = $this->readConsumption($archY, $endY);
-            $total = $this->readMonthly($this->ReadPropertyInteger('TotalVariableID'), $this->ReadPropertyFloat('TotalFactor'), $archY, $endY);
+            [$total, $tcov] = $this->readTotal($archY, $endY);
             foreach ($cons as $y => $months) {
                 foreach ($months as $m => $v) {
                     if (!isset($years[$y]) || ($y === $curY && $m > $curM) || $y > $curY) {
@@ -298,8 +388,13 @@ class KaelteanlageEnPI extends IPSModule
             }
             foreach ($total as $y => $months) {
                 foreach ($months as $m => $v) {
-                    if (isset($years[$y])) {
+                    if (!isset($years[$y])) {
+                        continue;
+                    }
+                    if ($this->totalComplete($tcov, $y, $m)) {
                         $years[$y]['t'][$m] = $v;
+                    } else {
+                        $years[$y]['tpart'][$m] = max(1, (int) ($tcov[$y][$m] ?? 0));
                     }
                 }
             }
@@ -314,6 +409,7 @@ class KaelteanlageEnPI extends IPSModule
             }
             $c = (float) ($row['Consumption'] ?? 0);
             $s = (float) ($row['Share'] ?? 0);
+            $t = (float) ($row['Total'] ?? 0);
             if ($m === 0) {
                 if ($c > 0) {
                     $years[$y]['cy'] = $c;
@@ -328,9 +424,14 @@ class KaelteanlageEnPI extends IPSModule
                 $years[$y]['run'][$m] = false;
                 $years[$y]['part'][$m] = 0;
                 $years[$y]['est'][$m] = 0;
+                $years[$y]['note'][$m] = trim((string) ($row['Note'] ?? ''));
             }
             if ($s > 0) {
                 $years[$y]['s'][$m] = $s / 100;
+            }
+            if ($t > 0) {
+                $years[$y]['t'][$m] = $t;
+                $years[$y]['tpart'][$m] = 0;
             }
         }
 
@@ -353,8 +454,12 @@ class KaelteanlageEnPI extends IPSModule
                 if ($d['s'][$m] === null && $d['part'][$m] === 0 && $d['t'][$m] !== null && $d['t'][$m] > 0) {
                     $d['s'][$m] = $c / $d['t'][$m];
                 }
+                if ($d['s'][$m] !== null && ($d['s'][$m] <= 0 || $d['s'][$m] >= 1)) {
+                    $d['s'][$m] = null;   // ≥ 100 %: Gesamtstrom falsch oder unvollständig
+                    $d['bad'][$m] = true;
+                }
                 $sumC += $c;
-                if ($d['s'][$m] !== null && $d['s'][$m] > 0) {
+                if ($d['s'][$m] !== null) {
                     $sumCs += $c;
                     $sumT += $c / $d['s'][$m];
                 }
@@ -398,7 +503,10 @@ class KaelteanlageEnPI extends IPSModule
             $eln = isset($r['eln']) ? (float) $r['eln'] : null;
             $el = ($r['el'] ?? null) !== null ? (float) $r['el'] : null;
             if ($aux !== null && $ela !== null && $ela > 0 && ($eln === null || $eln <= 0)) {
-                $el = $ela / (1 - $aux);   // Kältemaschinen + geschätzter Anteil Pumpen + Steuerung
+                $el = $ela / (1 - $aux);   // nur Kältemaschinen gemessen: Pumpen + Steuerung ergänzen
+                $est[$y][$m] = ($est[$y][$m] ?? 0) + 1;
+            } elseif ($aux !== null && $aux > 0 && $ela === null && $eln !== null && $eln > 0) {
+                $el = $eln / $aux;         // nur Pumpen + Steuerung gemessen: Kältemaschinen ergänzen
                 $est[$y][$m] = ($est[$y][$m] ?? 0) + 1;
             }
             if ($el === null) {
@@ -431,15 +539,16 @@ class KaelteanlageEnPI extends IPSModule
         $mon = [];
         foreach ($hist as $r) {
             $k = substr((string) $r['d'], 0, 7);
-            $ela = isset($r['ela']) ? (float) $r['ela'] : 0.0;
-            $eln = isset($r['eln']) ? (float) $r['eln'] : 0.0;
+            $elaRaw = $r['ela'] ?? null;
+            $ela = (float) ($elaRaw ?? 0.0);
+            $eln = (float) ($r['eln'] ?? 0.0);
             $mon[$k] = $mon[$k] ?? ['ela' => 0.0, 'eln' => 0.0, 'ok' => 0, 'miss' => 0];
             if ($ela > 0 && $eln > 0) {
                 $mon[$k]['ela'] += $ela;
                 $mon[$k]['eln'] += $eln;
                 $mon[$k]['ok']++;
-            } elseif ($ela > 0) {
-                $mon[$k]['miss']++;
+            } elseif ($ela > 0 || ($elaRaw === null && $eln > 0)) {
+                $mon[$k]['miss']++;   // nur eine der beiden Messungen vorhanden
             }
         }
         $ref = [];
@@ -455,6 +564,96 @@ class KaelteanlageEnPI extends IPSModule
         ksort($missing);
         $share = $fixed > 0 ? min(0.9, $fixed / 100) : (count($ref) ? array_sum($ref) / count($ref) : null);
         return ['share' => $share, 'fixed' => $fixed > 0, 'ref' => $ref, 'missing' => $missing];
+    }
+
+    /**
+     * Gesamtstrom je Monat mit Abdeckung: [[Jahr][Monat] => kWh, [Jahr][Monat] => Tage mit Archivdaten].
+     * Wird der Zähler z. B. erst seit Kurzem archiviert, ist der erste Monat unvollständig und liefert keinen Anteil.
+     */
+    private function readTotal(int $from, int $to): array
+    {
+        $vid = $this->ReadPropertyInteger('TotalVariableID');
+        $vals = $this->readMonthly($vid, $this->ReadPropertyFloat('TotalFactor'), $from, $to);
+        $cov = [];
+        $aid = $this->archiveID();
+        if (count($vals) && $aid > 0) {
+            $rows = @AC_GetAggregatedValues($aid, $vid, 1, mktime(0, 0, 0, 1, 1, $from), min(time(), mktime(23, 59, 59, 12, 31, $to)), 0);
+            foreach (is_array($rows) ? $rows : [] as $r) {
+                $ts = (int) $r['TimeStamp'];
+                $cov[(int) date('Y', $ts)][(int) date('n', $ts)] = ($cov[(int) date('Y', $ts)][(int) date('n', $ts)] ?? 0) + 1;
+            }
+        }
+        return [$vals, $cov];
+    }
+
+    /** Gesamtstrom eines Monats vollständig archiviert? (laufender Monat: bis heute, 2 Tage Toleranz) */
+    private function totalComplete(array $tcov, int $y, int $m): bool
+    {
+        $expected = ($y === (int) date('Y') && $m === (int) date('n')) ? (int) date('j') : (int) date('t', mktime(0, 0, 0, $m, 1, $y));
+        return ($tcov[$y][$m] ?? 0) >= $expected - 2;
+    }
+
+    private function saveHistory(array $rows): void
+    {
+        usort($rows, static function ($a, $b) {
+            return [(int) $a['Year'], (int) $a['Month'] === 0 ? 13 : (int) $a['Month']] <=> [(int) $b['Year'], (int) $b['Month'] === 0 ? 13 : (int) $b['Month']];
+        });
+        IPS_SetProperty($this->InstanceID, 'ManualValues', (string) json_encode(array_values($rows)));
+        IPS_ApplyChanges($this->InstanceID);
+    }
+
+    /**
+     * Einmalig nach einem Modul-Update: mitgelieferte Werte ab „Fortführung ab Jahr“ (history.json) in die Historie übernehmen.
+     * Gibt true zurück, wenn die Historie geändert wurde (dann wurde bereits neu berechnet).
+     */
+    private function migrateDefaults(): bool
+    {
+        if ($this->ReadAttributeInteger('DefaultsVersion') >= self::DEFAULTS_VERSION) {
+            return false;
+        }
+        $this->WriteAttributeInteger('DefaultsVersion', self::DEFAULTS_VERSION);
+        $def = json_decode((string) @file_get_contents(__DIR__ . '/history.json'), true) ?: [];
+        $rows = json_decode($this->ReadPropertyString('ManualValues'), true) ?: [];
+        $idx = [];
+        foreach ($rows as $i => $r) {
+            $idx[(int) $r['Year'] . '-' . (int) $r['Month']] = $i;
+        }
+        $changed = 0;
+        foreach ($def as $r) {
+            if ((int) $r['Year'] < $this->ReadPropertyInteger('ArchiveStartYear')) {
+                continue; // Berichtswerte sind bereits vorhanden bzw. vom Anwender gepflegt
+            }
+            $k = (int) $r['Year'] . '-' . (int) $r['Month'];
+            if (isset($idx[$k])) {
+                if ($rows[$idx[$k]] == $r) {
+                    continue;
+                }
+                $rows[$idx[$k]] = $r;
+            } else {
+                $rows[] = $r;
+            }
+            $changed++;
+        }
+        if ($changed === 0) {
+            return false;
+        }
+        $this->SendDebug('Historie', "$changed mitgelieferte Werte übernommen (Version " . self::DEFAULTS_VERSION . ')', 0);
+        $this->saveHistory($rows);
+        return true;
+    }
+
+    private function parseNum(string $v): float
+    {
+        $v = str_replace([' ', '%', 'kWh', "\u{00A0}"], '', $v);
+        if ($v === '') {
+            return 0.0;
+        }
+        if (strpos($v, ',') !== false) {
+            $v = str_replace(['.', ','], ['', '.'], $v);
+        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $v)) {
+            $v = str_replace('.', '', $v);   // 1.234.567 = Tausenderpunkte
+        }
+        return (float) $v;
     }
 
     /** Monatswerte eines Zählers aus dem Archiv: [Jahr][Monat] => kWh */
@@ -474,42 +673,53 @@ class KaelteanlageEnPI extends IPSModule
         return $out;
     }
 
-    /** Kennzahlen für Kopf und Kacheln (Vergleich immer mit dem gleichen Zeitraum des Vorjahres). */
+    /**
+     * Kennzahlen für Kopf und Kacheln. Verglichen wird nur über Monate, die in beiden Jahren vollständig vorliegen
+     * (laufender und unvollständige Monate zählen nicht).
+     */
     private function summary(array $data): array
     {
         $y = (int) date('Y');
         $cur = $data[$y] ?? null;
-        $last = 0; // letzter abgeschlossener Monat mit Daten (laufender Monat zählt nicht)
-        if ($cur !== null) {
-            for ($m = 1; $m <= 12; $m++) {
-                if ($cur['c'][$m] !== null && !$cur['run'][$m]) {
-                    $last = $m;
-                }
+        $prev = $data[$y - 1] ?? null;
+        $ok = static fn (?array $d, int $m): bool => $d !== null && $d['c'][$m] !== null && !$d['run'][$m] && $d['part'][$m] === 0;
+        $mc = [];
+        $ms = [];
+        $last = 0;
+        for ($m = 1; $m <= 12; $m++) {
+            if (!$ok($cur, $m)) {
+                continue;
+            }
+            $last = $m;
+            if ($prev === null || $ok($prev, $m)) {
+                $mc[] = $m;
+            }
+            if ($cur['s'][$m] !== null && ($prev === null || ($ok($prev, $m) && $prev['s'][$m] !== null))) {
+                $ms[] = $m;
             }
         }
-        $ytd = static function (?array $d, int $upTo): array {
+        $sumC = static function (?array $d, array $months): ?float {
+            if ($d === null || !count($months)) {
+                return null;
+            }
             $c = 0.0;
-            $cs = 0.0;
-            $t = 0.0;
-            $n = 0;
-            if ($d === null) {
-                return [null, null];
-            }
-            for ($m = 1; $m <= $upTo; $m++) {
-                if ($d['c'][$m] === null) {
-                    continue;
-                }
-                $n++;
+            foreach ($months as $m) {
                 $c += $d['c'][$m];
-                if ($d['s'][$m] !== null && $d['s'][$m] > 0) {
-                    $cs += $d['c'][$m];
-                    $t += $d['c'][$m] / $d['s'][$m];
-                }
             }
-            return [$n > 0 ? $c : null, $t > 0 ? $cs / $t : null];
+            return $c;
         };
-        [$curC, $curS] = $last === 12 ? [$cur['cy'], $cur['sy']] : ($last > 0 ? $ytd($cur, $last) : [null, null]);
-        [$prevC, $prevS] = $last === 12 && isset($data[$y - 1]) ? [$data[$y - 1]['cy'], $data[$y - 1]['sy']] : ($last > 0 ? $ytd($data[$y - 1] ?? null, $last) : [null, null]);
+        $share = static function (?array $d, array $months): ?float {
+            if ($d === null || !count($months)) {
+                return null;
+            }
+            $c = 0.0;
+            $t = 0.0;
+            foreach ($months as $m) {
+                $c += $d['c'][$m];
+                $t += $d['c'][$m] / $d['s'][$m];
+            }
+            return $t > 0 ? $c / $t : null;
+        };
 
         // Vormonat
         $lm = (int) date('n') - 1;
@@ -528,12 +738,26 @@ class KaelteanlageEnPI extends IPSModule
 
         return [
             'y' => $y, 'last' => $last,
-            'curC' => $curC, 'curS' => $curS, 'prevC' => $prevC, 'prevS' => $prevS,
+            'curC' => $sumC($cur, $mc), 'prevC' => $sumC($prev, $mc), 'rangeC' => $this->monthRange($mc),
+            'curS' => $share($cur, $ms), 'prevS' => $share($prev, $ms), 'rangeS' => $this->monthRange($ms),
             'lm' => $lm, 'ly' => $ly, 'lmS' => $lmS, 'lmPrev' => $lmPrev,
             'firstY' => $firstY, 'lastY' => $lastY,
             'firstS' => $firstY !== null ? $data[$firstY]['sy'] : null,
             'lastS' => $lastY !== null ? $data[$lastY]['sy'] : null,
         ];
+    }
+
+    /** „ (Jan–Nov)“, „ (Mai)“, „ (7 Monate)“ oder leer bei allen 12 Monaten */
+    private function monthRange(array $months): string
+    {
+        $n = count($months);
+        if ($n === 0 || $n === 12) {
+            return '';
+        }
+        if ($months[$n - 1] - $months[0] === $n - 1) {
+            return ' (' . self::MON[$months[0] - 1] . ($n > 1 ? '–' . self::MON[$months[$n - 1] - 1] : '') . ')';
+        }
+        return " ($n Monate)";
     }
 
     /** Kompakte Daten für das Detailfenster der Kachel (Werte werden im Browser gezeichnet). */
@@ -546,7 +770,7 @@ class KaelteanlageEnPI extends IPSModule
                 's'    => array_map(static fn ($v) => $v === null ? null : round($v * 100, 3), array_values($d['s'])),
                 'run'  => array_values($d['run']),
                 'part' => array_values($d['part']),
-                'est'  => array_values($d['est']),
+                'est'  => array_map(static fn ($e, $n) => ($e > 0 || $n !== '') ? 1 : 0, array_values($d['est']), array_values($d['note'])),
                 'cy'   => $d['cy'] === null ? null : round($d['cy'], 1),
                 'sy'   => $d['sy'] === null ? null : round($d['sy'] * 100, 3),
             ];
@@ -569,9 +793,15 @@ class KaelteanlageEnPI extends IPSModule
         foreach ($data as $d) {
             $anyEst = $anyEst || array_sum($d['est']) > 0;
         }
+        $anyNa = false;
+        foreach ($data as $d) {
+            for ($m = 1; $m <= 12; $m++) {
+                $anyNa = $anyNa || ($d['c'][$m] !== null && $d['s'][$m] === null && !$d['run'][$m]);
+            }
+        }
         if ($anyEst) {
             $auxShare = $this->auxShare($this->kawHistory())['share'];
-            $auxNote = ' (Ø-Anteil ' . $this->fmt(($auxShare ?? 0) * 100, 1) . ' %)';
+            $auxNote = ' (Ø-Anteil Pumpen + Steuerung ' . $this->fmt(($auxShare ?? 0) * 100, 1) . ' %)';
         }
         $y = $sum['y'];
 
@@ -609,7 +839,7 @@ class KaelteanlageEnPI extends IPSModule
         // ---------- Kennzahlen ----------
         $kpis = '';
         if ($this->ReadPropertyBoolean('ShowKPIs')) {
-            $range = $sum['last'] > 0 ? ($sum['last'] === 12 ? '' : ' (Jan–' . self::MON[$sum['last'] - 1] . ')') : '';
+
             $cmp = function (?float $cur, ?float $prev, bool $pp) {
                 if ($cur === null || $prev === null || $prev == 0.0) {
                     return ['off', '–'];
@@ -623,9 +853,9 @@ class KaelteanlageEnPI extends IPSModule
             [$c3, $d3] = $cmp($sum['lmS'], $sum['lmPrev'], true);
             [$c4, $d4] = $cmp($sum['lastS'], $sum['firstS'], true);
             $tiles = [
-                ["Anteil Kälte $y$range", $sum['curS'] !== null ? $this->pct($sum['curS']) : '–', $sum['curS'] !== null ? $c1 : 'off',
+                ["Anteil Kälte $y" . $sum['rangeS'], $sum['curS'] !== null ? $this->pct($sum['curS']) : '–', $sum['curS'] !== null ? $c1 : 'off',
                     'Vorjahr ' . ($sum['prevS'] !== null ? '<b>' . $this->pct($sum['prevS']) . '</b>' : '–') . " · <b class='c-$c1'>$d1</b>", "year:$y"],
-                ["Strom Kälte $y$range", $sum['curC'] !== null ? $this->fmt($sum['curC'] / 1000, 1) . "<span class='u'> MWh</span>" : '–', '',
+                ["Strom Kälte $y" . $sum['rangeC'], $sum['curC'] !== null ? $this->fmt($sum['curC'] / 1000, 1) . "<span class='u'> MWh</span>" : '–', '',
                     'Vorjahr ' . ($sum['prevC'] !== null ? '<b>' . $this->fmt($sum['prevC'] / 1000, 1) . ' MWh</b>' : '–') . " · <b class='c-$c2'>$d2</b>", "year:$y"],
                 ['Anteil ' . self::MON_LONG[$sum['lm'] - 1] . ' ' . $sum['ly'], $sum['lmS'] !== null ? $this->pct($sum['lmS']) : '–', $sum['lmS'] !== null ? $c3 : 'off',
                     'Vorjahresmonat ' . ($sum['lmPrev'] !== null ? '<b>' . $this->pct($sum['lmPrev']) . '</b>' : '–') . " · <b class='c-$c3'>$d3</b>", 'year:' . $sum['ly']],
@@ -663,12 +893,21 @@ class KaelteanlageEnPI extends IPSModule
                 } elseif ($d['part'][$m] > 0) {
                     $mark = ' part';
                     $tit = " title='unvollständig: " . $d['part'][$m] . ' von ' . date('t', mktime(0, 0, 0, $m, 1, $yy)) . " Tagen'";
+                } elseif ($d['note'][$m] !== '') {
+                    $mark = ' est';
+                    $tit = " title='" . $e($d['note'][$m]) . "'";
                 } elseif ($d['est'][$m] > 0) {
                     $mark = ' est';
-                    $tit = " title='Pumpen + Steuerung an " . $d['est'][$m] . " Tagen ergänzt (Ø-Anteil " . $this->fmt(($auxShare ?? 0) * 100, 1) . " %)'";
+                    $tit = " title='Teilmessung an " . $d['est'][$m] . " Tagen ergänzt (Ø-Anteil Pumpen + Steuerung " . $this->fmt(($auxShare ?? 0) * 100, 1) . " %)'";
+                }
+                $sTit = $tit;
+                if ($c !== null && $s === null && !$d['run'][$m]) {
+                    $why = $d['part'][$m] > 0 ? 'Strom Kälte unvollständig' : ($d['bad'][$m] ? 'Anteil unplausibel (≥ 100 %) – Gesamtstrom prüfen'
+                        : ($d['tpart'][$m] > 0 ? 'Gesamtstrom unvollständig archiviert (' . $d['tpart'][$m] . ' Tage)' : 'kein Gesamtstrom vorhanden'));
+                    $sTit = " title='" . $e($why) . "'";
                 }
                 $rowsC .= "<td class='n$mark'$tit>" . ($c === null ? '' : $this->fmt($c, 0)) . '</td>';
-                $rowsS .= "<td class='n$mark'$tit>" . ($s === null ? ($c !== null && $d['part'][$m] > 0 ? '–' : '') : $this->heatChip($s, $scM)) . '</td>';
+                $rowsS .= "<td class='n$mark'$sTit>" . ($s === null ? ($c !== null ? "<span class='na'>–</span>" : '') : $this->heatChip($s, $scM)) . '</td>';
             }
             $rowsC .= "<td class='n b'>" . ($d['cy'] === null ? '' : $this->fmt($d['cy'], 0)) . '</td></tr>';
             $rowsS .= "<td class='n b'>" . ($d['sy'] === null ? '' : $this->heatChip($d['sy'], $scY)) . '</td></tr>';
@@ -704,6 +943,7 @@ class KaelteanlageEnPI extends IPSModule
         }
         $bottom = ($trend !== '' || $assess !== '') ? "<div class='grid'>$trend$assess</div>" : '';
 
+        $naNote = $anyNa ? ' · – = kein Anteil (Gesamtstrom fehlt/unvollständig, Wert antippen bzw. Maus darüber für Grund)' : '';
         $title = $e($this->ReadPropertyString('TileTitle'));
         $iOv = self::info('kep_overview');
         $iC = self::info('kep_cons');
@@ -767,6 +1007,7 @@ class KaelteanlageEnPI extends IPSModule
   td.part{color:var(--mut)}
   td.part::after{content:"*"}
   td.est::before{content:"≈ ";color:var(--mut);font-weight:400}
+  .na{color:var(--off)}
   td.empty{text-align:left;color:var(--mut)}
   .hm{display:inline-block;min-width:52px;text-align:right;border-radius:6px;padding:2px 7px;font-weight:600}
   td.b .hm{font-weight:700}
@@ -835,7 +1076,7 @@ class KaelteanlageEnPI extends IPSModule
   <div class="card">
     <h2>Anteil Kälte am Gesamtstrom$iS$legend</h2>
     <div class="tw"><table>$head$rowsS</table></div>
-    <div class="note"><b>kursiv</b> = laufender Monat · * = unvollständiger Monat (Tageswerte fehlen, kein Anteil) · ≈ = Pumpen + Steuerung ergänzt$auxNote · Vergleiche mit dem Vorjahr nur über abgeschlossene Monate · Zeile antippen für Monatsverlauf</div>
+    <div class="note"><b>kursiv</b> = laufender Monat · * = unvollständiger Monat (Tageswerte fehlen, kein Anteil) · ≈ = ergänzt/geschätzt$auxNote$naNote · Vergleiche mit dem Vorjahr nur über abgeschlossene Monate · Zeile antippen für Monatsverlauf</div>
   </div>
   $bottom
 </div>
