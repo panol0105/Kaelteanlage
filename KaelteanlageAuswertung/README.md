@@ -49,6 +49,13 @@ Dort steht in Spalte M für jeden Datenpunkt, wo er im Modul verwendet wird, und
 Alle Listen sind mit den Objekt-IDs der Instanzen „ONI – Modbus Schnittstelle“ und „ONI Modbus Erweiterung“ vorbelegt
 (Stand Screenshots 09.12.2026).
 
+### Anzeigenamen und weitere Kältemaschinen
+In der Aggregate-Liste gibt es neben der **Kennung** (z. B. PCD54) die Spalte **Name (Anzeige)** (vorbelegt: Trane, Trane, Lennox).
+Der Name erscheint zusätzlich in beiden Kacheln, in Meldungen („Störung PCD54 (Trane 1)“) und in den Variablennamen.
+Weitere Kältemaschinen: unten „Hinzufügen“, Typ „Kältemaschine“, Kennung, Name sowie Status-, Leistungs- und Zählervariable.
+Das Schema passt die Karten automatisch an (bis 4 Maschinen große Karten, darüber kompakte Karten).
+Die Kennung bleibt die Zuordnung der Pumpen (PCD58 → PCC58.x) – deshalb den Namen in der neuen Spalte pflegen, nicht in der Kennung.
+
 ### Strom der Kältemaschinen (Janitza UMG 801)
 
 | Kältemaschine | Leistung | Zähler | Messpunkt |
@@ -235,6 +242,7 @@ unter 640 px zeigt das Schema eine Hochkant-Ansicht mit den Bereichen untereinan
 ## Hinweise
 
 - Werden Umrechnungsfaktoren geändert, baut das Modul beim Übernehmen die Tageshistorie automatisch neu aus dem Archiv auf und berechnet die Baseline neu (manuell: „Historie neu aufbauen“ / `KAW_RebuildHistory($id)`).
+- Bei Faktor 1 und Leistungen über 1.000 kW (EMU) bzw. 3.000 kW (Kältemaschine) erkennt das Modul W/Wh und stellt die Faktoren selbst auf 0,001 (einmalig, mit Neuaufbau der Historie). Ist keine System-EER möglich, nennt die Kachel den Grund.
 - Leistungen über 1.000 kW (Pumpen + Steuerung) bzw. 3.000 kW (je Kältemaschine) werden als „unplausibel – Faktor prüfen“ gemeldet.
 
 - Die Kacheln erzeugen Zahlen in SVG/CSS unabhängig von der Systemsprache (Dezimalpunkt). Vorher konnte eine deutsche Systemeinstellung das Schema zerstören (nur erste Buchstaben sichtbar, Symbole fehlten).

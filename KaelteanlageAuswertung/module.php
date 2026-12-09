@@ -270,6 +270,45 @@ class KaelteanlageAuswertung extends IPSModule
         return $msg;
     }
 
+    /**
+     * Erkennt W/Wh-Quellen bei Faktor 1 (bestehende Instanzen aus älteren Versionen): eine Leistung über 1.000 kW
+     * (Pumpen + Steuerung) bzw. 3.000 kW (je Kältemaschine) ist in dieser Anlage ausgeschlossen. Dann werden Leistungs- und
+     * Zählerfaktor auf 0,001 gesetzt; ApplyChanges baut daraufhin die Historie neu auf und berechnet die Baseline neu.
+     */
+    private function autoUnits(): bool
+    {
+        $set = [];
+        if ($this->ReadPropertyFloat('ActivePowerFactor') == 1.0) {
+            $raw = $this->read('ActivePowerID');
+            if ($raw !== null && $raw > 1000) {
+                $set['ActivePowerFactor'] = 0.001;
+                if ($this->ReadPropertyFloat('EnergyCounterFactor') == 1.0) {
+                    $set['EnergyCounterFactor'] = 0.001;
+                }
+            }
+        }
+        if ($this->ReadPropertyFloat('ChillerPowerFactor') == 1.0) {
+            foreach ($this->getAggregates() as $a) {
+                if ($a['Type'] === self::TYPE_CHILLER && $a['PowerID'] > 0 && ($raw = $this->readID($a['PowerID'])) !== null && $raw > 3000) {
+                    $set['ChillerPowerFactor'] = 0.001;
+                    if ($this->ReadPropertyFloat('ChillerCounterFactor') == 1.0) {
+                        $set['ChillerCounterFactor'] = 0.001;
+                    }
+                    break;
+                }
+            }
+        }
+        if (count($set) === 0) {
+            return false;
+        }
+        foreach ($set as $k => $v) {
+            IPS_SetProperty($this->InstanceID, $k, $v);
+        }
+        $this->LogMessage('Einheiten W/Wh erkannt – Faktoren auf 0,001 gesetzt: ' . implode(', ', array_keys($set)), KL_NOTIFY);
+        IPS_ApplyChanges($this->InstanceID);
+        return true;
+    }
+
     private function rebuildFromArchive(): string
     {
         $this->WriteAttributeString('History', '[]');
@@ -329,6 +368,9 @@ class KaelteanlageAuswertung extends IPSModule
             return;
         }
         $this->resetCache();
+        if ($this->autoUnits()) {
+            return; // Faktoren korrigiert -> ApplyChanges baut Historie neu auf und wertet aus
+        }
 
         $now = time();
         $interval = max(10, $this->ReadPropertyInteger('UpdateInterval'));
@@ -371,7 +413,7 @@ class KaelteanlageAuswertung extends IPSModule
         }
         foreach ($this->getAggregates() as $i => $a) {
             if ($a['Type'] === self::TYPE_CHILLER && ($p = $this->aggPower($a)) !== null && $p > 3000) {
-                $this->addIssue($issues, 'unit_km_' . $i, self::L_WARN, sprintf('Leistung %s %s kW unplausibel – Faktor Leistung Kältemaschinen prüfen (W → kW = 0,001)', $a['Name'], number_format($p, 0, ',', '.')));
+                $this->addIssue($issues, 'unit_km_' . $i, self::L_WARN, sprintf('Leistung %s %s kW unplausibel – Faktor Leistung Kältemaschinen prüfen (W → kW = 0,001)', $this->aggTitle($a), number_format($p, 0, ',', '.')));
             }
         }
         if ($pAux !== null && $dt > 0) {
@@ -435,6 +477,16 @@ class KaelteanlageAuswertung extends IPSModule
         $this->evaluateQuarterHour($now, $pTotal, $dt, $today);
 
         $eerSys = 0.0;
+        $eerSysWhy = '';
+        if ($pAux === null) {
+            $eerSysWhy = 'Wirkleistung EMU fehlt';
+        } elseif ($pAux > 1000) {
+            $eerSysWhy = 'Faktor Wirkleistung EMU prüfen';
+        } elseif ($cooling <= 0) {
+            $eerSysWhy = 'keine Kälteleistung';
+        } elseif ($pTotal < $this->ReadPropertyFloat('EERMinPower')) {
+            $eerSysWhy = 'Strom unter ' . $this->fmt($this->ReadPropertyFloat('EERMinPower'), 0) . ' kW';
+        }
         if ($pTotal >= $this->ReadPropertyFloat('EERMinPower') && $cooling > 0) {
             $eerSys = $cooling / $pTotal;
             $eerMin = $this->ReadPropertyFloat('EERMin');
@@ -544,7 +596,7 @@ class KaelteanlageAuswertung extends IPSModule
         $this->handleNotifications($confirmed, $level);
         $tileData = [
             'now' => $now, 'level' => $level, 'mode' => $mode, 'issues' => $confirmed, 'periods' => $periods, 'aggs' => $aggInfo,
-            'pAux' => $pAux, 'pGen' => $pGen, 'eerSys' => $eerSys, 'eerGen' => $eerGen,
+            'pAux' => $pAux, 'pGen' => $pGen, 'eerSys' => $eerSys, 'eerSysWhy' => $eerSysWhy, 'eerGen' => $eerGen,
             'qLeft' => $qLeft, 'qRight' => $qRight, 'cooling' => $cooling,
         ];
         $this->setValueIfChanged('Overview', $this->buildTile($tileData));
@@ -1087,13 +1139,13 @@ class KaelteanlageAuswertung extends IPSModule
                 [$fault, $locked, $code] = [false, false, $running ? 1 : 0];
             } else {
                 if ($isChiller) {
-                    $info[] = ['name' => $a['Name'], 'type' => $a['Type'], 'state' => 'unknown', 'p' => null, 'sp' => null];
+                    $info[] = ['name' => $a['Name'], 'label' => $a['Label'], 'type' => $a['Type'], 'state' => 'unknown', 'p' => null, 'sp' => null];
                 }
                 continue;
             }
             $this->processAggState($i, $running);
             $this->setValueIfChanged("A{$i}_State", $code);
-            $info[] = ['name' => $a['Name'], 'type' => $a['Type'], 'state' => $fault ? 'fault' : ($running ? 'on' : ($locked ? 'locked' : 'off')), 'p' => $p,
+            $info[] = ['name' => $a['Name'], 'label' => $a['Label'], 'type' => $a['Type'], 'state' => $fault ? 'fault' : ($running ? 'on' : ($locked ? 'locked' : 'off')), 'p' => $p,
                 'sp' => $a['SetpointID'] > 0 && $this->hasIdent("A{$i}_Setpoint") ? (float) $this->GetValue("A{$i}_Setpoint") : null];
 
             if ($running) {
@@ -1128,16 +1180,16 @@ class KaelteanlageAuswertung extends IPSModule
             }
 
             if ($fault) {
-                $this->addIssue($issues, 'agg_fault_' . $i, self::L_FAULT, 'Störung ' . $a['Name']);
+                $this->addIssue($issues, 'agg_fault_' . $i, self::L_FAULT, 'Störung ' . $this->aggTitle($a));
             }
             if ($locked) {
-                $this->addIssue($issues, 'agg_lock_' . $i, self::L_INFO, $a['Name'] . ' gesperrt');
+                $this->addIssue($issues, 'agg_lock_' . $i, self::L_INFO, $this->aggTitle($a) . ' gesperrt');
             }
 
             $starts = array_values(array_filter($log[(string) $i] ?? [], static fn ($t) => $t > $now - 3600));
             $log[(string) $i] = $starts;
             if ($maxStarts > 0 && count($starts) > $maxStarts) {
-                $this->addIssue($issues, 'agg_cycle_' . $i, self::L_WARN, sprintf('%s taktet (%d Starts in der letzten Stunde)', $a['Name'], count($starts)));
+                $this->addIssue($issues, 'agg_cycle_' . $i, self::L_WARN, sprintf('%s taktet (%d Starts in der letzten Stunde)', $this->aggTitle($a), count($starts)));
             }
         }
         $this->writeAttrIfChanged('StartLog', json_encode($log));
@@ -1703,6 +1755,7 @@ class KaelteanlageAuswertung extends IPSModule
         foreach (is_array($list) ? $list : [] as $a) {
             $out[] = [
                 'Name'       => trim((string) ($a['Name'] ?? '')) ?: 'Aggregat ' . (count($out) + 1),
+                'Label'      => trim((string) ($a['Label'] ?? '')),
                 'Type'       => (int) ($a['Type'] ?? self::TYPE_OTHER),
                 'VariableID' => (int) ($a['VariableID'] ?? 0),
                 'PowerID'    => (int) ($a['PowerID'] ?? 0),
@@ -1715,6 +1768,18 @@ class KaelteanlageAuswertung extends IPSModule
             }
         }
         return $out;
+    }
+
+    /** Kennung plus Anzeigename, z. B. „PCD54 (Trane 1)“ – für Meldungen und Variablennamen. */
+    private function aggTitle(array $a): string
+    {
+        return $a['Name'] . ($a['Label'] !== '' ? ' (' . $a['Label'] . ')' : '');
+    }
+
+    /** Anzeigename gekürzt für knappe Grafikflächen. */
+    private function shortLabel(string $label, int $max): string
+    {
+        return mb_strlen($label) > $max ? rtrim(mb_substr($label, 0, $max - 1)) . '…' : $label;
     }
 
     private function getAlarms(): array
@@ -1904,7 +1969,7 @@ class KaelteanlageAuswertung extends IPSModule
         $kpis = '';
         $tiles = [
             ['EER Erzeugung', 'Kälte / Strom Kälteanlagen', $d['eerGen'], $this->GetValue('EERGen15'), $gGen, $genKnown],
-            ['System-EER', 'inkl. Pumpen + Steuerung', $d['eerSys'], $this->GetValue('EERSys15'), $gSys, true],
+            ['System-EER', ($d['eerSysWhy'] ?? '') !== '' ? 'kein Wert: ' . $d['eerSysWhy'] : 'inkl. Pumpen + Steuerung', $d['eerSys'], $this->GetValue('EERSys15'), $gSys, true],
         ];
         foreach ($tiles as [$titel, $hinweis, $live, $gl, $g, $known]) {
             $a = $known ? $ampel((float) $live, $g) : 'off';
@@ -1932,7 +1997,7 @@ class KaelteanlageAuswertung extends IPSModule
                 default   => 'Aus',
             };
             $status .= "<div class='st" . ($an || $st === 'fault' ? '' : ' aus') . "'><span class='dot $dot'></span>"
-                . "<span class='nm'>" . $e($ag['name']) . ($ag['sp'] !== null ? " <span class='spv'>SW " . $num($ag['sp'], 1) . ' °C</span>' : '') . '</span>'
+                . "<span class='nm'>" . $e($ag['name']) . (($ag['label'] ?? '') !== '' ? " <span class='lbv'>" . $e($ag['label']) . '</span>' : '') . ($ag['sp'] !== null ? " <span class='spv'>SW " . $num($ag['sp'], 1) . ' °C</span>' : '') . '</span>'
                 . "<span class='vl" . ($st === 'fault' ? ' c-krit' : '') . "'>$val</span></div>";
         }
         $status .= "<div class='st'><span class='dot d-info'></span><span class='nm'>Pumpen + Steuerung</span>"
@@ -2174,6 +2239,7 @@ class KaelteanlageAuswertung extends IPSModule
   .mi{display:flex;align-items:baseline;gap:8px;font-size:12.5px}
   .mi .dot{position:relative;top:1px}
   .spv{color:var(--mut);font-size:11px;font-weight:500;margin-left:4px}
+  .lbv{color:var(--info);font-size:11.5px;font-weight:600;margin-left:4px}
   .ax{padding:0 14px 12px;display:flex;flex-direction:column;gap:8px}
   .ax .sub{margin-top:2px;padding:0}
   .axh{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;flex-wrap:wrap}
@@ -2219,6 +2285,7 @@ class KaelteanlageAuswertung extends IPSModule
     .sts{gap:6px}
     .st{padding:6px 8px;gap:6px;border-radius:8px;font-size:11px}
     .spv{font-size:9.5px;margin-left:2px}
+    .lbv{font-size:10px;margin-left:2px}
     .dot{width:7px;height:7px}
     .card{border-radius:10px}
     .card h2{font-size:12px;padding:8px 10px}
@@ -2479,12 +2546,37 @@ HTML;
             $on = $c['state'] === 'on';
             $anyChiller = $anyChiller || $on;
             $cls = $st[$c['state']] ?? 'off';
+            $stTxt = ['on' => 'in Betrieb', 'off' => 'aus', 'fault' => 'Störung', 'locked' => 'gesperrt', 'unknown' => '–'][$c['state']];
+            $lbl = ($c['label'] ?? '') !== '' ? $this->shortLabel($c['label'], 16) : '';
+            $pTxt = $c['p'] !== null ? $n($c['p']) . ' kW' : ($on ? 'Ein' : 'Aus');
+            $spTxt = $c['sp'] !== null ? 'SW ' . $n($c['sp']) . ' °C' : '';
             $svg .= sprintf("<rect class='card' x='22' y='%d' width='196' height='%d' rx='12'/>", $y, $ch);
-            $svg .= sprintf("<g class='km f-%s' transform='translate(52,%d)'><circle r='18'/><path d='M0,-10 V10 M-9,-5 L9,5 M-9,5 L9,-5'/></g>", $cls, $y + 32);
-            $svg .= sprintf("<text class='t-md' x='80' y='%d'>%s</text><text class='t-xs mut' x='80' y='%d'>%s</text>", $y + 28, $e($c['name']),
-                $y + 44, ['on' => 'in Betrieb', 'off' => 'aus', 'fault' => 'Störung', 'locked' => 'gesperrt', 'unknown' => '–'][$c['state']]);
-            $svg .= sprintf("<text class='t-lg' x='34' y='%d'>%s</text><text class='t-xs mut' x='206' y='%d' text-anchor='end'>%s</text>", $y + 82,
-                $c['p'] !== null ? $n($c['p']) . ' kW' : ($on ? 'Ein' : 'Aus'), $y + 82, $c['sp'] !== null ? 'SW ' . $n($c['sp']) . ' °C' : '');
+            if ($ch >= 100) {
+                // normale Karte: Kennung, Name · Status, Leistung groß, Sollwert
+                $svg .= sprintf("<g class='km f-%s' transform='translate(52,%d)'><circle r='18'/><path d='M0,-10 V10 M-9,-5 L9,5 M-9,5 L9,-5'/></g>", $cls, $y + 32);
+                $svg .= sprintf("<text class='t-md' x='80' y='%d'>%s</text>", $y + 24, $e($c['name']));
+                if ($lbl !== '') {
+                    $svg .= sprintf("<text class='t-xs lbl' x='80' y='%d'>%s</text>", $y + 38, $e($lbl));
+                }
+                $svg .= sprintf("<text class='t-xs mut' x='80' y='%d'>%s</text>", $y + ($lbl !== '' ? 51 : 42), $stTxt);
+                $svg .= sprintf("<text class='t-lg' x='34' y='%d'>%s</text><text class='t-xs mut' x='206' y='%d' text-anchor='end'>%s</text>", $y + 84, $pTxt, $y + 84, $spTxt);
+            } else {
+                // kompakte Karte (mehr als 4 Kältemaschinen)
+                $cy = $y + (int) ($ch / 2);
+                $svg .= sprintf("<g class='km f-%s' transform='translate(44,%d)'><circle r='13'/><path d='M0,-7 V7 M-6,-3.5 L6,3.5 M-6,3.5 L6,-3.5'/></g>", $cls, $cy);
+                if ($ch >= 70) {
+                    // drei Zeilen: Kennung + Leistung / Name / Status · Sollwert
+                    $svg .= sprintf("<text class='t-md' x='66' y='%d'>%s</text><text class='t-md' x='206' y='%d' text-anchor='end'>%s</text>", $cy - 10, $e($c['name']), $cy - 10, $pTxt);
+                    if ($lbl !== '') {
+                        $svg .= sprintf("<text class='t-xs lbl' x='66' y='%d'>%s</text>", $cy + 5, $e($this->shortLabel($c['label'], 20)));
+                    }
+                    $svg .= sprintf("<text class='t-xs mut' x='66' y='%d'>%s</text>", $cy + ($lbl !== '' ? 19 : 8), $e($stTxt . ($spTxt !== '' ? ' · ' . $spTxt : '')));
+                } else {
+                    // zwei Zeilen: Kennung + Leistung / Name · Status
+                    $svg .= sprintf("<text class='t-md' x='66' y='%d'>%s</text><text class='t-md' x='206' y='%d' text-anchor='end'>%s</text>", $cy - 3, $e($c['name']), $cy - 3, $pTxt);
+                    $svg .= sprintf("<text class='t-xs mut' x='66' y='%d'>%s</text>", $cy + 12, $e(($lbl !== '' ? $this->shortLabel($c['label'], 12) . ' · ' : '') . $stTxt));
+                }
+            }
             if (preg_match('/PCD(\d{2})/', $c['name'], $m)) {
                 foreach ($byName('/PCC' . $m[1] . '/') as $pp) {
                     if ($ch >= 120) {
@@ -2632,7 +2724,8 @@ HTML;
             $y = 2 + $k * 50;
             $b .= sprintf("<rect class='card' x='1' y='%d' width='358' height='44' rx='10'/>", $y);
             $b .= sprintf("<g class='km f-%s' transform='translate(24,%d)'><circle r='13'/><path d='M0,-7 V7 M-6,-3.5 L6,3.5 M-6,3.5 L6,-3.5'/></g>", $st[$c['state']] ?? 'off', $y + 22);
-            $b .= sprintf("<text class='t-md' x='46' y='%d'>%s</text><text class='t-xs mut' x='46' y='%d'>%s%s</text>", $y + 19, $e($c['name']), $y + 34,
+            $b .= sprintf("<text class='t-md' x='46' y='%d'>%s%s</text><text class='t-xs mut' x='46' y='%d'>%s%s</text>", $y + 19, $e($c['name']),
+                ($c['label'] ?? '') !== '' ? " <tspan class='t-xs lbl'>" . $e($this->shortLabel($c['label'], 18)) . '</tspan>' : '', $y + 34,
                 $stText[$c['state']], $c['sp'] !== null ? ' · SW ' . $n($c['sp']) . ' °C' : '');
             $b .= sprintf("<text class='t-md' x='350' y='%d' text-anchor='end'>%s</text>", $y + 27,
                 $c['p'] !== null ? $n($c['p']) . ' kW' : ($c['state'] === 'on' ? 'Ein' : 'Aus'));
@@ -2751,7 +2844,7 @@ HTML;
   .zone{fill:#f6f8fc;stroke:var(--line)} .zt{fill:var(--mut);font-weight:600}
   .card{fill:#ffffff;stroke:var(--line)}
   .t-xs{font-size:10.5px} .t-sm{font-size:12px} .t-md{font-size:13.5px;font-weight:600} .t-lg{font-size:20px;font-weight:700} .t-xl{font-size:28px;font-weight:700}
-  text{fill:var(--txt)} .mut{fill:var(--mut)} .b{font-weight:700}
+  text{fill:var(--txt)} .mut{fill:var(--mut)} .b{font-weight:700} .lbl{fill:var(--info);font-weight:600}
   .frost{stroke:#b45309;stroke-width:1.5;stroke-dasharray:8 6;opacity:.6} .frostt{fill:#b45309}
   .pipe{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:.35}
   .pipe.lgd{opacity:.95}
@@ -2936,15 +3029,15 @@ HTML;
                 continue;
             }
             $p = 100 + $i * 10;
-            $defs[] = ["A{$i}_State", $a['Name'] . ' – Status', 1, 'KAW.AggState', $p, 0];
-            $defs[] = ["A{$i}_Power", $a['Name'] . ' – Leistung', 2, 'KAW.kW', $p, 0];
+            $defs[] = ["A{$i}_State", $this->aggTitle($a) . ' – Status', 1, 'KAW.AggState', $p, 0];
+            $defs[] = ["A{$i}_Power", $this->aggTitle($a) . ' – Leistung', 2, 'KAW.kW', $p, 0];
             if ($a['SetpointID'] > 0) {
-                $defs[] = ["A{$i}_Setpoint", $a['Name'] . ' – Sollwert', 2, 'KAW.Temp', $p, 0];
+                $defs[] = ["A{$i}_Setpoint", $this->aggTitle($a) . ' – Sollwert', 2, 'KAW.Temp', $p, 0];
             }
-            $defs[] = ["A{$i}_Hours", $a['Name'] . ' – Betriebsstunden', 2, 'KAW.Hours', $p + 1, 1];
-            $defs[] = ["A{$i}_HoursToday", $a['Name'] . ' – Laufzeit heute', 2, 'KAW.Hours', $p + 2, null];
-            $defs[] = ["A{$i}_StartsToday", $a['Name'] . ' – Starts heute', 1, '', $p + 3, null];
-            $defs[] = ["A{$i}_StartsTotal", $a['Name'] . ' – Starts gesamt', 1, '', $p + 4, 1];
+            $defs[] = ["A{$i}_Hours", $this->aggTitle($a) . ' – Betriebsstunden', 2, 'KAW.Hours', $p + 1, 1];
+            $defs[] = ["A{$i}_HoursToday", $this->aggTitle($a) . ' – Laufzeit heute', 2, 'KAW.Hours', $p + 2, null];
+            $defs[] = ["A{$i}_StartsToday", $this->aggTitle($a) . ' – Starts heute', 1, '', $p + 3, null];
+            $defs[] = ["A{$i}_StartsTotal", $this->aggTitle($a) . ' – Starts gesamt', 1, '', $p + 4, 1];
         }
         return $defs;
     }

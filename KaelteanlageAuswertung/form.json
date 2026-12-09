@@ -321,6 +321,10 @@
                 },
                 {
                     "type": "Label",
+                    "caption": "Kennung = Anlagenkennzeichen (z. B. PCD54, steuert auch die Zuordnung der Pumpen PCC54.x im Schema). „Name (Anzeige)“ wird zusätzlich angezeigt (z. B. Trane 1) – in beiden Kacheln, in Meldungen und Variablennamen. Neue Kältemaschine: unten „Hinzufügen“, Typ „Kältemaschine“, Kennung, Name, Status-/Leistungs-/Zählervariable."
+                },
+                {
+                    "type": "Label",
                     "caption": "Leistung/Zähler der Kältemaschinen ergeben „EER Erzeugung“ und den Strom Kälteanlagen (z. B. die Variablen aus dem bisherigen EER-Skript). Zähler hat Vorrang vor Leistung. Reihenfolge nicht nachträglich ändern – Zähler hängen am Listenplatz."
                 },
                 {
@@ -332,9 +336,18 @@
                     "delete": true,
                     "columns": [
                         {
-                            "caption": "Bezeichnung",
+                            "caption": "Kennung",
                             "name": "Name",
-                            "width": "260px",
+                            "width": "220px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Name (Anzeige)",
+                            "name": "Label",
+                            "width": "180px",
                             "add": "",
                             "edit": {
                                 "type": "ValidationTextBox"
