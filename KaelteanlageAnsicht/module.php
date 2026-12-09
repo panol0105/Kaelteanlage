@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 class KaelteanlageAnsicht extends IPSModule
 {
-    private const IDENTS = ['Overview' => 'ov', 'Schema' => 'sc'];
+    private const IDENTS = ['Overview' => 'ov', 'Schema' => 'sc', 'Chillers' => 'km'];
 
     public function Create()
     {
@@ -54,7 +54,7 @@ class KaelteanlageAnsicht extends IPSModule
         $view = $this->ReadPropertyInteger('View');
         $ident = IPS_GetObject($SenderID)['ObjectIdent'] ?? '';
         $key = self::IDENTS[$ident] ?? '';
-        if ($key === '' || ($view === 1 && $key !== 'ov') || ($view === 2 && $key !== 'sc')) {
+        if ($key === '' || ($view !== 0 && $key !== [1 => 'ov', 2 => 'sc', 3 => 'km'][$view])) {
             return;
         }
         $this->UpdateVisualizationValue((string) json_encode(['t' => 'v', $key => (string) GetValueString($SenderID)], JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR));

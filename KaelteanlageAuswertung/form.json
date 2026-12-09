@@ -1025,7 +1025,7 @@
                     "caption": "Ansicht der Instanz-Kachel",
                     "options": [
                         {
-                            "caption": "Übersicht und Schema (umschaltbar)",
+                            "caption": "Übersicht, Schema, Kältemaschinen (umschaltbar)",
                             "value": 0
                         },
                         {
@@ -1035,6 +1035,10 @@
                         {
                             "caption": "nur Schema",
                             "value": 2
+                        },
+                        {
+                            "caption": "nur Kältemaschinen",
+                            "value": 3
                         }
                     ]
                 },

@@ -191,6 +191,7 @@ class KaelteanlageAuswertung extends IPSModule
         $this->RegisterAttributeString('FactorSig', '');
         $this->RegisterAttributeString('MsgLog', '[]');
         $this->RegisterAttributeString('LogActive', '{}');
+        $this->RegisterAttributeString('KMBase', '{}');
         // Kachel mit Detailansichten (HTML-SDK): 0 = Übersicht/Schema umschaltbar, 1 = nur Übersicht, 2 = nur Schema
         $this->RegisterPropertyInteger('TileView', 0);
         $this->RegisterPropertyBoolean('LogSources', true);
@@ -615,11 +616,15 @@ class KaelteanlageAuswertung extends IPSModule
         $tileData = [
             'now' => $now, 'level' => $level, 'mode' => $mode, 'issues' => $confirmed, 'periods' => $periods, 'aggs' => $aggInfo,
             'pAux' => $pAux, 'pGen' => $pGen, 'eerSys' => $eerSys, 'eerSysWhy' => $eerSysWhy, 'eerGen' => $eerGen,
-            'qLeft' => $qLeft, 'qRight' => $qRight, 'cooling' => $cooling,
+            'qLeft' => $qLeft, 'qRight' => $qRight, 'cooling' => $cooling, 'kmEnergy' => $this->chillerEnergy($now),
         ];
         $ov = $this->buildTile($tileData);
         $sc = $this->buildSchema($tileData);
+        $km = $this->buildChillers($tileData);
         $push = [];
+        if ($km !== (string) @$this->GetValue('Chillers')) {
+            $push['km'] = $km;
+        }
         if ($ov !== (string) @$this->GetValue('Overview')) {
             $push['ov'] = $ov;
         }
@@ -628,6 +633,7 @@ class KaelteanlageAuswertung extends IPSModule
         }
         $this->setValueIfChanged('Overview', $ov);
         $this->setValueIfChanged('Schema', $sc);
+        $this->setValueIfChanged('Chillers', $km);
         if (count($push)) {
             // geöffnete Kacheln (HTML-SDK) aktualisieren
             $push['t'] = 'v';
@@ -2197,6 +2203,7 @@ class KaelteanlageAuswertung extends IPSModule
         $title = $e($this->ReadPropertyString('TileTitle'));
         $anzahl = count($chillers);
         $iOv = self::info('overview');
+        $swOv = self::viewSwitch('ov');
         $iChill = self::info('chillers');
         $iEnpi = self::info('enpi');
         $iIso = self::info('iso');
@@ -2361,7 +2368,7 @@ class KaelteanlageAuswertung extends IPSModule
 <div class="w">
   <div class="hd">
     <h1>$title$iOv</h1>
-    <span class="vsw"><button type="button" data-v="ov" class="on">Übersicht</button><button type="button" data-v="sc">Schema</button></span>
+    $swOv
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill $pillAnl">$laufen von $anzahl in Betrieb</span>
     <span class="hb" data-d="messages">Meldungsverlauf</span>
@@ -2371,7 +2378,7 @@ class KaelteanlageAuswertung extends IPSModule
     <div class="col">
       <div class="kpis">$kpis</div>
       <div class="sts">$status</div>
-      <div class="hint">Kältemaschinen und Pumpen + Steuerung antippen für Verlauf und Details $iChill</div>
+      <div class="hint">Kältemaschinen und Pumpen + Steuerung antippen für Verlauf und Details $iChill <span class="hb" data-v="km" style="margin-left:6px">Alle Kältemaschinen</span></div>
       $kaelte
       $aux
       $meld
@@ -2900,6 +2907,7 @@ HTML;
         $font = $this->fontCSS();
         $anim = $this->ReadPropertyBoolean('SchemaAnimation') ? '' : ' noanim';
         $iSchema = self::info('schema');
+        $swSc = self::viewSwitch('sc');
 
         return <<<HTML
 <style>
@@ -2983,7 +2991,7 @@ HTML;
 <div class="w$anim">
   <div class="hd">
     <h1>$title · Anlagenschema$iSchema</h1>
-    <span class="vsw"><button type="button" data-v="ov">Übersicht</button><button type="button" data-v="sc" class="on">Schema</button></span>
+    $swSc
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill p-info">$mode</span>
     <span class="hb" data-d="messages">Meldungsverlauf</span>
@@ -2998,6 +3006,279 @@ HTML;
   <div class="mob">$mobHtml</div>
 </div>
 HTML;
+    }
+
+    // =====================================================================
+    // Ansicht „Kältemaschinen“: alle Maschinen auf einen Blick
+    // =====================================================================
+
+    /** Umschalter der Ansichten (nur in der Instanz-Kachel sichtbar). */
+    private static function viewSwitch(string $active): string
+    {
+        $o = '<span class="vsw">';
+        foreach (['ov' => 'Übersicht', 'sc' => 'Schema', 'km' => 'Kältemaschinen'] as $k => $t) {
+            $o .= '<button type="button" data-v="' . $k . '"' . ($k === $active ? ' class="on"' : '') . ">$t</button>";
+        }
+        return $o . '</span>';
+    }
+
+    /**
+     * Stromverbrauch je Kältemaschine (kWh) für heute, Monat, Jahr aus den Zählern.
+     * Der Zählerstand zu Beginn eines Zeitraums kommt aus dem Archiv (letzter Wert davor), sonst ab erstem Lauf.
+     */
+    private function chillerEnergy(int $now): array
+    {
+        $base = json_decode($this->ReadAttributeString('KMBase'), true) ?: [];
+        $keys = ['d' => date('Y-m-d', $now), 'm' => date('Y-m', $now), 'y' => date('Y', $now)];
+        $starts = ['d' => strtotime(date('Y-m-d 00:00:00', $now)), 'm' => strtotime(date('Y-m-01 00:00:00', $now)), 'y' => strtotime(date('Y-01-01 00:00:00', $now))];
+        $aid = $this->archiveID();
+        $f = $this->ReadPropertyFloat('ChillerCounterFactor');
+        $out = [];
+        $changed = false;
+        foreach ($this->getAggregates() as $i => $a) {
+            if ($a['Type'] !== self::TYPE_CHILLER) {
+                continue;
+            }
+            $c = $this->aggCounter($a);
+            if ($c === null) {
+                continue;
+            }
+            foreach ($keys as $p => $key) {
+                $b = $base[$p][$i] ?? null;
+                if (!is_array($b) || $b['k'] !== $key || $c < (float) $b['v'] - 0.01) {
+                    $v = null;
+                    if ($aid > 0 && AC_GetLoggingStatus($aid, $a['CounterID'])) {
+                        $rows = @AC_GetLoggedValues($aid, $a['CounterID'], 0, $starts[$p], 1);
+                        if (is_array($rows) && count($rows) && (float) $rows[0]['Value'] * $f <= $c) {
+                            $v = (float) $rows[0]['Value'] * $f;
+                        }
+                    }
+                    $b = ['k' => $key, 'v' => $v ?? $c, 'ex' => $v !== null];
+                    $base[$p][$i] = $b;
+                    $changed = true;
+                }
+                $out[$i][$p] = max(0.0, $c - (float) $b['v']);
+                $out[$i][$p . 'x'] = (bool) $b['ex'];
+            }
+        }
+        if ($changed) {
+            $this->WriteAttributeString('KMBase', json_encode($base));
+        }
+        foreach ($out as $i => $e) {
+            $this->setValueIfChanged("A{$i}_EToday", round($e['d'], 1));
+            $this->setValueIfChanged("A{$i}_EMonth", round($e['m'], 1));
+            $this->setValueIfChanged("A{$i}_EYear", round($e['y'], 1));
+        }
+        return $out;
+    }
+
+    private function buildChillers(array $d): string
+    {
+        $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES);
+        $num = fn (?float $v, int $dg = 1) => $v === null ? '–' : $this->fmt($v, $dg);
+        $en = $d['kmEnergy'] ?? [];
+        $energy = function (?float $kwh): string {
+            if ($kwh === null) {
+                return '–';
+            }
+            return $kwh >= 10000 ? $this->fmt($kwh / 1000, 1) . ' MWh' : $this->fmt($kwh, 0) . ' kWh';
+        };
+        $chillers = array_values(array_filter($d['aggs'], static fn ($x) => $x['type'] === self::TYPE_CHILLER));
+        $stTxt = ['on' => 'in Betrieb', 'off' => 'aus', 'fault' => 'Störung', 'locked' => 'gesperrt', 'unknown' => 'unbekannt'];
+        $stPill = ['on' => 'p-ok', 'off' => 'p-off', 'fault' => 'p-krit', 'locked' => 'p-pruefen', 'unknown' => 'p-off'];
+        $pTot = 0.0;
+        $sum = ['d' => 0.0, 'm' => 0.0, 'y' => 0.0];
+        $haveE = false;
+        $run = 0;
+        foreach ($chillers as $c) {
+            $pTot += max(0.0, (float) ($c['p'] ?? 0));
+            $run += $c['state'] === 'on' ? 1 : 0;
+            if (isset($en[$c['idx']])) {
+                $haveE = true;
+                foreach ($sum as $k => $v) {
+                    $sum[$k] += $en[$c['idx']][$k];
+                }
+            }
+        }
+        $ico = self::DETAIL_ICON;
+        // Kennzahlen oben
+        $kpi = static fn (string $l, string $v, string $s = '', string $key = '') => "<div class='tile'" . ($key !== '' ? " data-d='$key'" : '') . "><div class='lbl'>$l</div><div class='kzv'>$v</div>" . ($s !== '' ? "<div class='sub'>$s</div>" : '') . '</div>';
+        $kpis = $kpi('Leistung Kältemaschinen' . self::info('km_total') . $ico, $num($pTot, 1) . ' kW', "$run von " . count($chillers) . ' in Betrieb', 'chillers');
+        $kpis .= $kpi('Strom heute', $haveE ? $energy($sum['d']) : '–', '', 'chillers@24h');
+        $kpis .= $kpi('Strom Monat', $haveE ? $energy($sum['m']) : '–', '', 'chillers@30d');
+        $kpis .= $kpi('Strom Jahr', $haveE ? $energy($sum['y']) : '–', '', 'chillers@12m');
+        $kpis .= $kpi('EER Erzeugung', $d['eerGen'] > 0 ? $this->fmt($d['eerGen'], 2) : '–', 'Kälte ' . $num($d['cooling'], 0) . ' kW', 'eer');
+
+        // Karten je Maschine
+        $cards = '';
+        $maxM = 0.0;
+        foreach ($chillers as $c) {
+            $maxM = max($maxM, (float) ($en[$c['idx']]['m'] ?? 0));
+        }
+        $cmp = '';
+        foreach ($chillers as $c) {
+            $i = $c['idx'];
+            $st = $c['state'];
+            $p = (float) ($c['p'] ?? 0);
+            $share = $pTot > 0 ? $p / $pTot * 100 : 0.0;
+            $hrs = $this->hasIdent("A{$i}_Hours") ? (float) $this->GetValue("A{$i}_Hours") : null;
+            $rt = $this->hasIdent("A{$i}_HoursToday") ? (float) $this->GetValue("A{$i}_HoursToday") : null;
+            $stt = $this->hasIdent("A{$i}_StartsToday") ? (int) $this->GetValue("A{$i}_StartsToday") : null;
+            $ce = $en[$i] ?? null;
+            $part = static fn (string $k) => ($ce !== null && $sum[$k] > 0) ? ' <span class="pc">' . (int) round($ce[$k] / $sum[$k] * 100) . ' %</span>' : '';
+            $cards .= "<div class='kmc s-$st' data-d='agg:$i'>"
+                . "<div class='kh'><span class='kic'><svg viewBox='-20 -20 40 40'><circle r='17'/><path d='M0,-10 V10 M-9,-5 L9,5 M-9,5 L9,-5'/></svg></span>"
+                . "<span class='kn'><b>" . $e($c['name']) . '</b>' . (($c['label'] ?? '') !== '' ? "<span class='kl'>" . $e($c['label']) . '</span>' : '') . '</span>'
+                . "<span class='pill " . $stPill[$st] . "'>" . $stTxt[$st] . "</span>$ico</div>"
+                . "<div class='kp'><span class='kpv'>" . ($c['p'] !== null ? $num($p, 1) . ' kW' : '–') . "</span><span class='kps'>" . ($pTot > 0 && $p > 0 ? $num($share, 0) . ' % der Leistung' : 'keine Leistung') . '</span></div>'
+                . "<div class='kbar'><span style='width:" . max(0, min(100, (int) round($share))) . "%'></span></div>"
+                . "<div class='kg'>"
+                . '<div><span>Sollwert</span><b>' . ($c['sp'] !== null ? $num($c['sp'], 1) . ' °C' : '–') . '</b></div>'
+                . '<div><span>Laufzeit heute</span><b>' . ($rt !== null ? $num($rt, 1) . ' h' : '–') . '</b></div>'
+                . '<div><span>Starts heute</span><b>' . ($stt !== null ? (string) $stt : '–') . '</b></div>'
+                . '<div><span>Betriebsstunden</span><b>' . ($hrs !== null ? $num($hrs, 0) . ' h' : '–') . '</b></div>'
+                . '</div>'
+                . "<div class='ke'><div class='keh'>Stromverbrauch</div>"
+                . '<div><span>heute</span><b>' . $energy($ce['d'] ?? null) . $part('d') . '</b></div>'
+                . '<div><span>Monat</span><b>' . $energy($ce['m'] ?? null) . $part('m') . '</b></div>'
+                . '<div><span>Jahr</span><b>' . $energy($ce['y'] ?? null) . $part('y') . '</b></div>'
+                . ($ce !== null && !$ce['yx'] ? "<div class='kn2'>Jahr ab Start der Auswertung (kein Archivwert)</div>" : '')
+                . '</div></div>';
+            if ($ce !== null) {
+                $w = $maxM > 0 ? (int) round($ce['m'] / $maxM * 100) : 0;
+                $cmp .= "<div class='cr' data-d='agg:$i'><span class='cn'>" . $e($c['name']) . (($c['label'] ?? '') !== '' ? ' <i>' . $e($c['label']) . '</i>' : '') . "</span><span class='cb'><span class='s-$st' style='width:{$w}%'></span></span><span class='cv'>" . $energy($ce['m']) . '</span></div>';
+            }
+        }
+        $cmpCard = $cmp !== '' ? "<div class='card'><h2 data-d='chillers@30d'>Verbrauch im Monat im Vergleich" . self::info('km_cmp') . "$ico</h2><div class='cmp'>$cmp</div></div>" : '';
+
+        $title = $e($this->ReadPropertyString('TileTitle'));
+        $sw = self::viewSwitch('km');
+        $iKm = self::info('km');
+        $stand = date('d.m.Y H:i', $d['now']);
+        $pillAnl = $run > 0 ? 'p-ok' : 'p-off';
+        $anzahl = count($chillers);
+        $font = $this->fontCSS();
+        return <<<HTML
+<style>
+  $font
+  :root{--bg:#ffffff;--tile:#eef3fa;--head:#eef1f6;--line:#e4e8ef;--txt:#1e2a3b;--mut:#5d6778;
+    --ok:#16a34a;--pruefen:#e8790c;--krit:#e5484d;--info:#2f6fe4;--off:#9aa3b2}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:transparent}
+  .w{container-type:inline-size;min-height:100%;background:var(--bg);color:var(--txt);border-radius:16px;
+     padding:clamp(10px,3cqi,20px);font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;font-size:13px}
+  .hd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:14px}
+  .hd h1{font-size:clamp(16px,4cqi,22px);font-weight:700;letter-spacing:-.2px;flex:1 1 auto}
+  .hd .stand{color:var(--mut);font-size:12px}
+  .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .pill::before{content:"● ";font-size:9px;vertical-align:1px}
+  .p-ok{background:#e3f5e8;color:#15803d} .p-pruefen{background:#fdf1c7;color:#9a5b00} .p-krit{background:#fde4e4;color:#c0262c}
+  .p-off{background:#eceff3;color:#6b7385} .p-info{background:#e3ecfd;color:#2456b8}
+  .vsw{display:none;gap:3px;background:#eef1f6;border-radius:999px;padding:3px}
+  .vsw button{border:0;background:transparent;color:var(--mut);font:600 11.5px 'Poppins',sans-serif;border-radius:999px;padding:3px 11px;cursor:pointer}
+  .vsw button.on{background:#ffffff;color:#2456b8;box-shadow:0 1px 3px rgba(30,42,59,.12)}
+  .dbtn,.ibtn{display:none}
+  .dbtn{width:17px;height:17px;border-radius:5px;background:#e3ecfd;align-items:center;justify-content:center;margin-left:6px;vertical-align:-3px;flex:none}
+  .dbtn svg{width:11px;height:11px;fill:none;stroke:var(--info);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .ibtn{width:17px;height:17px;border-radius:50%;background:#eef1f6;color:var(--mut);font:italic 700 11px/17px Georgia,serif;text-align:center;margin-left:6px;vertical-align:1px;flex:none;align-items:center;justify-content:center}
+  .kpis{display:grid;gap:10px;grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px}
+  .tile{background:var(--tile);border-radius:12px;padding:12px 14px;min-width:0}
+  .lbl{color:var(--mut);font-size:12px;display:flex;align-items:center;white-space:nowrap}
+  .kzv{font-size:clamp(17px,3.4cqi,24px);font-weight:700;margin-top:2px;white-space:nowrap}
+  .sub{color:var(--mut);font-size:11px;margin-top:2px}
+  .kms{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+  .kmc{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0;border-top:4px solid var(--off)}
+  .kmc.s-on{border-top-color:var(--ok)} .kmc.s-fault{border-top-color:var(--krit)} .kmc.s-locked{border-top-color:var(--pruefen)}
+  .kh{display:flex;align-items:center;gap:10px}
+  .kic svg{width:36px;height:36px;display:block}
+  .kic circle{fill:#eceff3;stroke:var(--off);stroke-width:2} .kic path{stroke:var(--off);stroke-width:2.2;stroke-linecap:round;fill:none}
+  .s-on .kic circle{fill:#e3ecfd;stroke:var(--info)} .s-on .kic path{stroke:var(--info)}
+  .s-fault .kic circle{fill:#fde4e4;stroke:var(--krit)} .s-fault .kic path{stroke:var(--krit)}
+  .s-locked .kic circle{fill:#fdf1c7;stroke:var(--pruefen)} .s-locked .kic path{stroke:var(--pruefen)}
+  .kn{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+  .kn b{font-size:15px} .kl{color:var(--info);font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kp{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:12px}
+  .kpv{font-size:clamp(22px,5cqi,30px);font-weight:700;letter-spacing:-.4px}
+  .s-off .kpv,.s-unknown .kpv{color:var(--mut)}
+  .kps{color:var(--mut);font-size:11.5px;white-space:nowrap}
+  .kbar{height:7px;border-radius:4px;background:#eef1f6;overflow:hidden;margin-top:6px}
+  .kbar span{display:block;height:100%;background:var(--info);border-radius:4px}
+  .kg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:12px}
+  .kg div,.ke div{display:flex;justify-content:space-between;gap:8px;font-size:12px;min-width:0}
+  .kg span,.ke span{color:var(--mut);white-space:nowrap}
+  .kg b,.ke b{white-space:nowrap}
+  .ke{background:var(--tile);border-radius:10px;padding:9px 12px;margin-top:12px;display:flex;flex-direction:column;gap:5px}
+  .keh{font-size:11.5px;font-weight:600;color:var(--mut)}
+  .ke .pc{color:var(--mut);font-weight:500;font-size:11px;margin-left:4px}
+  .kn2{font-size:10.5px!important;color:var(--mut)}
+  .card{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:12px}
+  .card h2{font-size:14px;font-weight:700;padding:12px 14px 8px;display:flex;align-items:center}
+  .cmp{padding:4px 14px 12px;display:flex;flex-direction:column;gap:8px}
+  .cr{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:12px}
+  .cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .cn i{font-style:normal;color:var(--info);font-weight:600}
+  .cb{height:12px;background:#eef1f6;border-radius:6px;overflow:hidden}
+  .cb span{display:block;height:100%;border-radius:6px;background:var(--off)} .cb .s-on{background:var(--info)} .cb .s-fault{background:var(--krit)}
+  .cv{text-align:right;font-weight:700;white-space:nowrap}
+  @container (max-width:900px){ .kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
+  @container (max-width:520px){
+    .w{font-size:11.5px;padding:10px;border-radius:12px}
+    .hd{margin-bottom:8px;gap:4px 8px} .hd h1{font-size:15px} .hd .stand{font-size:10.5px;width:100%;order:3}
+    .pill{font-size:10px;padding:2px 7px}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .tile{padding:9px 11px} .kzv{font-size:17px}
+    .kmc{padding:11px 12px} .kg div,.ke div{font-size:11px}
+    .cr{grid-template-columns:minmax(0,1fr) 70px;}
+    .cr .cb{grid-column:1 / -1;order:3}
+  }
+</style>
+<div class="w">
+  <div class="hd">
+    <h1>$title · Kältemaschinen$iKm</h1>
+    $sw
+    <span class="pill $pillAnl">$run von $anzahl in Betrieb</span>
+    <span class="stand">Stand $stand</span>
+  </div>
+  <div class="kpis">$kpis</div>
+  <div class="kms">$cards</div>
+  $cmpCard
+</div>
+HTML;
+    }
+
+    /** Detail „Kältemaschinen im Vergleich“: Leistung, Verbrauch und Betriebszustand aller Maschinen. */
+    private function detailChillers(array &$ctx): array
+    {
+        $colors = [self::C_BLUE, self::C_VIOLET, self::C_CYAN, self::C_AMBER, self::C_GREEN, self::C_RED];
+        $pw = [];
+        $en = [];
+        $states = [];
+        $stats = [];
+        $k = 0;
+        $tot = 0.0;
+        $sums = [];
+        foreach ($this->getAggregates() as $i => $a) {
+            if ($a['Type'] !== self::TYPE_CHILLER) {
+                continue;
+            }
+            $name = $a['Name'] . ($a['Label'] !== '' ? ' · ' . $a['Label'] : '');
+            $col = $colors[$k % count($colors)];
+            $pw[] = $this->ser($name, $col, $this->archOwn("A{$i}_Power", $ctx, 'Leistung ' . $a['Name']) ?? $this->arch($a['PowerID'], $ctx, 'Leistung ' . $a['Name'], $this->ReadPropertyFloat('ChillerPowerFactor')));
+            $e = $this->arch($a['CounterID'], $ctx, 'Zähler ' . $a['Name'], $this->ReadPropertyFloat('ChillerCounterFactor'), false, true);
+            $en[] = $this->ser($name, $col, $e);
+            $sums[$name] = $this->pStats($e)['sum'];
+            $tot += (float) $sums[$name];
+            $states[] = $this->panel('Betriebszustand ' . $name, '', [$this->ser('Zustand', $col, $this->archState((int) @$this->GetIDForIdent("A{$i}_State") ?: $a['VariableID'], $ctx, 'Status ' . $a['Name']))], ['k' => 'state']);
+            $k++;
+        }
+        foreach ($sums as $name => $s) {
+            $stats[] = [$name, $s === null ? '–' : $this->v($s / 1000, 2, 'MWh') . ($tot > 0 ? ' · ' . $this->fmt($s / $tot * 100, 0) . ' %' : '')];
+        }
+        array_unshift($stats, ['Strom gesamt ' . $this->rangeText($ctx['range']), $this->v($tot / 1000, 2, 'MWh')]);
+        $per = ['24h' => 'Stunde', '7d' => 'Tag', '30d' => 'Tag', '12m' => 'Monat'][$ctx['range']];
+        $panels = array_merge([
+            $this->panel('Elektrische Leistung', 'kW', $pw, ['y0' => true]),
+            $this->panel("Stromverbrauch je $per", 'kWh', $en, ['k' => 'bar', 'w' => $ctx['bw'], 'dg' => 0, 'stack' => 1]),
+        ], $states);
+        return ['title' => 'Kältemaschinen im Vergleich', 'sub' => 'Leistung, Verbrauch und Laufzeiten aller Maschinen', 'stats' => $stats, 'panels' => $panels, 'ik' => 'd_chillers'];
     }
 
     // =====================================================================
@@ -3085,6 +3366,7 @@ HTML;
         $ctx = ['from' => $to - $r[0], 'to' => $to, 'lvl' => $r[1], 'blvl' => $r[2], 'bw' => $r[3], 'range' => $range, 'missing' => []];
         $out = match ($kind) {
             'agg'      => $this->detailAggregate((int) $arg, $ctx),
+            'chillers' => $this->detailChillers($ctx),
             'cooling'  => $this->detailCooling($ctx),
             'eer'      => $this->detailEER($ctx),
             'iso'      => $this->detailISO($ctx),
@@ -3716,7 +3998,8 @@ HTML;
         $init = json_encode([
             'ov'   => (string) @$this->GetValue('Overview'),
             'sc'   => (string) @$this->GetValue('Schema'),
-            'view' => max(0, min(2, $view)),
+            'km'   => (string) @$this->GetValue('Chillers'),
+            'view' => max(0, min(3, $view)),
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_PARTIAL_OUTPUT_ON_ERROR);
         $font = $this->fontCSS();
         $tpl = (string) @file_get_contents(__DIR__ . '/tile.html');
@@ -3736,6 +4019,7 @@ HTML;
             ['Messages', 'Aktive Meldungen', 3, '~TextBox', 3, null],
             ['Overview', 'Kältezentrale Übersicht', 3, '~HTMLBox', 4, null],
             ['Schema', 'Kältezentrale Schema', 3, '~HTMLBox', 4, null],
+            ['Chillers', 'Kältezentrale Kältemaschinen', 3, '~HTMLBox', 4, null],
             ['CollectiveFault', 'Sammelstörung', 0, '~Alert', 5, 0],
             ['CommONI', 'Kommunikation ONI gestört', 0, '~Alert', 6, 0],
             ['CommEMU', 'Kommunikation EMU gestört', 0, '~Alert', 7, 0],
@@ -3847,6 +4131,11 @@ HTML;
             $defs[] = ["A{$i}_HoursToday", $this->aggTitle($a) . ' – Laufzeit heute', 2, 'KAW.Hours', $p + 2, null];
             $defs[] = ["A{$i}_StartsToday", $this->aggTitle($a) . ' – Starts heute', 1, '', $p + 3, null];
             $defs[] = ["A{$i}_StartsTotal", $this->aggTitle($a) . ' – Starts gesamt', 1, '', $p + 4, 1];
+            if ($a['Type'] === self::TYPE_CHILLER && $a['CounterID'] > 0) {
+                $defs[] = ["A{$i}_EToday", $this->aggTitle($a) . ' – Strom heute', 2, 'KAW.kWh', $p + 5, null];
+                $defs[] = ["A{$i}_EMonth", $this->aggTitle($a) . ' – Strom Monat', 2, 'KAW.kWh', $p + 6, null];
+                $defs[] = ["A{$i}_EYear", $this->aggTitle($a) . ' – Strom Jahr', 2, 'KAW.kWh', $p + 7, null];
+            }
         }
         return $defs;
     }

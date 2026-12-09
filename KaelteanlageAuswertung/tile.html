@@ -70,6 +70,7 @@ html,body{margin:0;height:100%;background:transparent}
 <div class="app" id="app">
   <div class="host" id="h-ov"></div>
   <div class="host" id="h-sc"></div>
+  <div class="host" id="h-km"></div>
   <div class="ovl" id="ovl">
     <div class="pn" role="dialog" aria-modal="true">
       <div class="ph">
@@ -131,6 +132,10 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
     d_pressure: ['So lesen Sie Druck und Pumpen', 'Der Druckregler stellt alle Frequenzumrichter gemeinsam so ein, dass der Druck der Werkzeugkühlung (grün) auf dem Sollwert (orange gestrichelt) bleibt. Darunter der Stellwert in Prozent und die Laufzeiten der einzelnen Pumpen.'],
     d_circuit: ['So lesen Sie den Kühlkreis', 'Blau ist der Vorlauf, rot der Rücklauf, orange gestrichelt der Sollwert für den Vorlauf. Der Abstand zwischen Rot und Blau (Spreizung) mal Durchfluss ergibt die Kälteleistung in der Mitte.'],
     d_tanks: ['So lesen Sie die Tanks', 'Die Füllstände in cm. In der Übersicht sind die Grenzwerte (min–max) angegeben. Sinkt ein Tank langsam ab, kann irgendwo Wasser verloren gehen. Darunter die Temperaturen der Tanks.'],
+    km: ['Kältemaschinen auf einen Blick', 'Jede Karte ist eine Kältemaschine. Der farbige Rand oben zeigt den Zustand: <b style="color:#16a34a">grün</b> = läuft, grau = aus, <b style="color:#e8790c">orange</b> = gesperrt, <b style="color:#e5484d">rot</b> = Störung. Groß steht die aktuelle elektrische Leistung, der Balken zeigt ihren Anteil an der Leistung aller Maschinen. Unten der <b>Stromverbrauch</b> heute, im Monat und im Jahr aus den Janitza-Zählern, mit dem Anteil am Gesamtverbrauch. Karte antippen: Verlauf dieser Maschine.'],
+    km_total: ['Leistung Kältemaschinen', 'Summe der elektrischen Leistung aller Kältemaschinen (Janitza-Messung), daneben der Stromverbrauch aller Maschinen heute, im Monat und im Jahr. Antippen zeigt alle Maschinen im Vergleich.'],
+    km_cmp: ['Verbrauch im Vergleich', 'Der Stromverbrauch jeder Kältemaschine im laufenden Monat. Der längste Balken ist die Maschine mit dem höchsten Verbrauch. Ist eine Maschine dauerhaft deutlich stärker belastet als die anderen, kann eine andere Reihenfolge (Führungswechsel) die Laufzeiten gleichmäßiger verteilen.'],
+    d_chillers: ['So lesen Sie den Vergleich', 'Oben die elektrische Leistung jeder Maschine als eigene Linie. Darunter der Stromverbrauch je Stunde, Tag oder Monat, die Farben der Balken stehen für die Maschinen. Ganz unten für jede Maschine, wann sie lief (grün), gesperrt (orange) oder gestört (rot) war. Oben in den Kacheln der Verbrauch jeder Maschine im gewählten Zeitraum und ihr Anteil.'],
     d_messages: ['So lesen Sie den Meldungsverlauf', 'Jede Zeile ist ein Ereignis: <b>kommt</b> = Meldung ist aufgetreten, <b>geht</b> = sie ist wieder weg, mit Dauer. Oben stehen die Meldungen, die gerade aktiv sind. Häufig wiederkehrende Meldungen sind ein Hinweis auf ein Problem, das sich lohnt anzusehen.']
   };
 
@@ -141,7 +146,7 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
   function vis(el, on, d) { el.style.display = on ? (d || 'block') : 'none'; }
   function isVis(el) { return el.style.display !== 'none' && el.style.display !== ''; }
   window.addEventListener('error', function (e) { var j = $('jerr'); if (j) { j.textContent = 'Kachel-Fehler: ' + (e.message || e); vis(j, true); } });
-  var hosts = {ov: $('h-ov'), sc: $('h-sc')};
+  var hosts = {ov: $('h-ov'), sc: $('h-sc'), km: $('h-km')};
   var roots = {};
   var ADD = '<style>.dbtn,.ibtn,.hb,.hint{display:inline-flex!important}g.ibtn{display:inline!important}' +
     '[data-d],[data-i]{cursor:pointer}' +
@@ -151,24 +156,28 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
     'svg g.hit:hover rect.card,svg g.hit:hover rect.tank{stroke:#2f6fe4;stroke-width:2}' +
     'svg rect.zone[data-d]:hover{stroke:#9db8ef}svg [data-d].pmp:hover circle,svg g.fan[data-d]:hover .fb{stroke-width:3}' +
     'g.ibtn:hover circle{fill:#e3ecfd}span.ibtn:hover{background:#e3ecfd;color:#2456b8}</style>' +
-    (INIT.view === 0 ? '<style>.vsw{display:inline-flex!important}</style>' : '');
+    (INIT.view === 0 ? '<style>.vsw{display:inline-flex!important}</style>' : '<style>.hb[data-v]{display:none!important}</style>');
 
-  ['ov', 'sc'].forEach(function (k) {
+  ['ov', 'sc', 'km'].forEach(function (k) {
     roots[k] = hosts[k].attachShadow({mode: 'open'});
     roots[k].addEventListener('click', onClick);
   });
   function render(k, html) { if (typeof html === 'string' && html !== '') { roots[k].innerHTML = ADD + html; } }
   render('ov', INIT.ov);
   render('sc', INIT.sc);
+  render('km', INIT.km);
 
-  var view = INIT.view === 2 ? 'sc' : 'ov';
+  var view = {1: 'ov', 2: 'sc', 3: 'km'}[INIT.view] || 'ov';
   if (INIT.view === 0) {
-    try { var sv = localStorage.getItem('kaw.view'); if (sv === 'ov' || sv === 'sc') { view = sv; } } catch (e) {}
+    try { var sv = localStorage.getItem('kaw.view'); if (hosts[sv]) { view = sv; } } catch (e) {}
   }
   function show(v) {
     view = v;
+    if (INIT.view !== 0 && !hosts[v]) { return; }
     vis(hosts.ov, v === 'ov');
     vis(hosts.sc, v === 'sc');
+    vis(hosts.km, v === 'km');
+    Object.keys(hosts).forEach(function (k) { hosts[k].scrollTop = 0; });
     try { localStorage.setItem('kaw.view', v); } catch (e) {}
   }
   show(view);
@@ -176,7 +185,7 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
   // ---------- Klicks ----------
   function onClick(ev) {
     var sw = ev.target.closest('[data-v]');
-    if (sw) { show(sw.getAttribute('data-v')); return; }
+    if (sw) { if (INIT.view === 0) { show(sw.getAttribute('data-v')); } return; }
     var i = ev.target.closest('[data-i]');
     if (i) { ev.stopPropagation(); showInfo(i.getAttribute('data-i'), i); return; }
     var d = ev.target.closest('[data-d]');
@@ -237,7 +246,7 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
     var m = data;
     if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
     if (!m || typeof m !== 'object') { return; }
-    if (m.t === 'v') { if (m.ov) { render('ov', m.ov); } if (m.sc) { render('sc', m.sc); } return; }
+    if (m.t === 'v') { if (m.ov) { render('ov', m.ov); } if (m.sc) { render('sc', m.sc); } if (m.km) { render('km', m.km); } return; }
     if (m.t === 'd' && cur && m.id === reqId) { clearTimeout(timer); last = m; cur.r = m.r || cur.r; drawDetail(m); }
   };
 
