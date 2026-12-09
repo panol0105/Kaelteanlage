@@ -79,7 +79,7 @@
                 {
                     "type": "NumberSpinner",
                     "name": "EnergyCounterFactor",
-                    "caption": "Faktor Zählerstand → kWh",
+                    "caption": "Faktor Zählerstand → kWh (Wh: 0,001)",
                     "digits": 4
                 },
                 {
@@ -91,7 +91,7 @@
                 {
                     "type": "NumberSpinner",
                     "name": "ActivePowerFactor",
-                    "caption": "Faktor Wirkleistung → kW",
+                    "caption": "Faktor Wirkleistung → kW (W: 0,001)",
                     "digits": 4
                 },
                 {
@@ -1133,6 +1133,12 @@
                     "onClick": "echo KAW_ImportHistory($id, $ImportDays);"
                 }
             ]
+        },
+        {
+            "type": "Button",
+            "caption": "Historie neu aufbauen (nach Faktoränderung)",
+            "confirm": "Gespeicherte Tageswerte verwerfen und aus dem Archiv neu übernehmen? Die Baseline wird anschließend neu berechnet.",
+            "onClick": "echo KAW_RebuildHistory($id);"
         },
         {
             "type": "RowLayout",

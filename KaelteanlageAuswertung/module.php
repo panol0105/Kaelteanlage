@@ -105,8 +105,8 @@ class KaelteanlageAuswertung extends IPSModule
         $this->RegisterPropertyInteger('NotificationInstanceID', 0);
 
         // Skalierung
-        $this->RegisterPropertyFloat('EnergyCounterFactor', 1.0);
-        $this->RegisterPropertyFloat('ActivePowerFactor', 1.0);
+        $this->RegisterPropertyFloat('EnergyCounterFactor', 0.001);   // EMU: Wh -> kWh
+        $this->RegisterPropertyFloat('ActivePowerFactor', 0.001);     // EMU: W -> kW
         $this->RegisterPropertyFloat('HeatCapacity', 1.163);
         $this->RegisterPropertyFloat('ChillerSetpointFactor', 0.1);
         $this->RegisterPropertyFloat('PressureSetpointFactor', 0.01);
@@ -179,6 +179,7 @@ class KaelteanlageAuswertung extends IPSModule
         $this->RegisterAttributeString('Rolling', '[]');
         $this->RegisterAttributeString('BaselineDone', '');
         $this->RegisterAttributeString('BaselineInfo', '');
+        $this->RegisterAttributeString('FactorSig', '');
 
         $this->RegisterTimer('Evaluate', 0, 'KAW_Update($_IPS[\'TARGET\']);');
         $this->RegisterTimer('AutoBaseline', 0, 'KAW_AutoBaseline($_IPS[\'TARGET\']);');
@@ -229,6 +230,13 @@ class KaelteanlageAuswertung extends IPSModule
             $this->enableLogging();
         }
 
+        // Umrechnungsfaktoren geändert -> gespeicherte Tageswerte sind in falschen Einheiten: Historie neu aufbauen
+        $sig = json_encode([$this->ReadPropertyFloat('EnergyCounterFactor'), $this->ReadPropertyFloat('ActivePowerFactor'),
+            $this->ReadPropertyFloat('ChillerPowerFactor'), $this->ReadPropertyFloat('ChillerCounterFactor')]);
+        $oldSig = $this->ReadAttributeString('FactorSig');
+        $this->WriteAttributeString('FactorSig', $sig);
+        $rebuild = $oldSig !== '' && $oldSig !== $sig;
+
         $this->SetTimerInterval('Evaluate', max(10, $this->ReadPropertyInteger('UpdateInterval')) * 1000);
         // automatische Baseline: kurz nach dem Start prüfen, solange sie für den eingestellten Zeitraum noch fehlt
         $this->SetTimerInterval('AutoBaseline', ($this->ReadPropertyBoolean('AutoBaseline') && !$this->baselineDone()) ? 60 * 1000 : 0);
@@ -243,8 +251,49 @@ class KaelteanlageAuswertung extends IPSModule
         }
 
         if (IPS_GetKernelRunlevel() === KR_READY) {
+            if ($rebuild) {
+                $this->LogMessage('Umrechnungsfaktoren geändert – Historie wird neu aufgebaut: ' . $this->rebuildFromArchive(), KL_NOTIFY);
+            }
             $this->Update();
         }
+    }
+
+    /**
+     * Verwirft die gespeicherte Tageshistorie und den laufenden Tag und übernimmt die Tageswerte neu aus dem Archiv
+     * (z. B. nach Änderung eines Umrechnungsfaktors). Die automatische Baseline wird danach neu berechnet.
+     */
+    public function RebuildHistory(): string
+    {
+        $this->resetCache();
+        $msg = $this->rebuildFromArchive();
+        $this->Update();
+        return $msg;
+    }
+
+    private function rebuildFromArchive(): string
+    {
+        $this->WriteAttributeString('History', '[]');
+        $this->WriteAttributeString('Today', '{}');
+        $this->WriteAttributeString('Rolling', '[]');
+        $this->WriteAttributeInteger('QuarterBlock', 0);
+        $this->WriteAttributeInteger('QuarterStart', 0);
+        $this->WriteAttributeFloat('QuarterEnergy', 0.0);
+        $this->cache = [];
+        $from = strtotime('today') - 400 * 86400;
+        $bFrom = $this->ReadPropertyString('BaselineFrom');
+        if ($this->isDate($bFrom)) {
+            $from = min($from, strtotime($bFrom));
+        }
+        $msg = $this->importArchive($from, strtotime('today'));
+        if ($this->ReadPropertyBoolean('AutoBaseline')) {
+            $this->WriteAttributeString('BaselineDone', '');
+            $this->WriteAttributeString('BaselineInfo', 'Neuberechnung nach Neuaufbau der Historie');
+            $this->SetTimerInterval('AutoBaseline', 60 * 1000);
+            $msg .= ' Baseline wird in 1 min automatisch neu berechnet.';
+        } else {
+            $msg .= ' Bitte „Baseline berechnen“ ausführen.';
+        }
+        return $msg;
     }
 
     public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
@@ -317,6 +366,14 @@ class KaelteanlageAuswertung extends IPSModule
 
         // ---------------- Elektrisch: EMU = Pumpen + Steuerung (Nebenverbraucher) ----------------
         $pAux = $this->readScaled('ActivePowerID', 'ActivePowerFactor');
+        if ($pAux !== null && $pAux > 1000) {
+            $this->addIssue($issues, 'unit_emu', self::L_WARN, sprintf('Leistung Pumpen + Steuerung %s kW unplausibel – Faktor Wirkleistung prüfen (W → kW = 0,001)', number_format($pAux, 0, ',', '.')));
+        }
+        foreach ($this->getAggregates() as $i => $a) {
+            if ($a['Type'] === self::TYPE_CHILLER && ($p = $this->aggPower($a)) !== null && $p > 3000) {
+                $this->addIssue($issues, 'unit_km_' . $i, self::L_WARN, sprintf('Leistung %s %s kW unplausibel – Faktor Leistung Kältemaschinen prüfen (W → kW = 0,001)', $a['Name'], number_format($p, 0, ',', '.')));
+            }
+        }
         if ($pAux !== null && $dt > 0) {
             $today['eli'] += max(0.0, $pAux) * $dt / 3600;
         }
@@ -2138,6 +2195,12 @@ class KaelteanlageAuswertung extends IPSModule
   @container (min-width:760px){
     .grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
   }
+  /* zwei Spalten, aber schmal (≈ 760–1200 px): Tabellen kompakter, damit nichts abgeschnitten wird */
+  @container (min-width:760px) and (max-width:1200px){
+    th{font-size:10.5px;padding:6px 6px;white-space:normal}
+    td{font-size:11.5px;padding:7px 6px}
+    td:first-child{white-space:normal}
+  }
   /* Smartphone (iPhone ≈ 390 px): alles kleiner, zwei Spalten bleiben erhalten */
   @container (max-width:520px){
     .w{font-size:11.5px;padding:10px;border-radius:12px}
@@ -2282,42 +2345,42 @@ HTML;
         $fan = static function (float $x, float $y, float $r, string $state, string $title) use ($e, $st): string {
             $b = '';
             foreach ([0, 120, 240] as $a) {
-                $b .= sprintf("<ellipse cx='0' cy='%.1f' rx='%.1f' ry='%.1f' transform='rotate(%d)'/>", -$r * 0.4, $r * 0.24, $r * 0.42, $a);
+                $b .= sprintf("<ellipse cx='0' cy='%.1F' rx='%.1F' ry='%.1F' transform='rotate(%d)'/>", -$r * 0.4, $r * 0.24, $r * 0.42, $a);
             }
-            return sprintf("<g class='fan f-%s' transform='translate(%.1f,%.1f)'><title>%s</title><circle class='fb' r='%.1f'/><g class='bl'><circle r='%.1f' fill='none' stroke='none'/>%s</g><circle class='hub' r='%.1f'/></g>",
+            return sprintf("<g class='fan f-%s' transform='translate(%.1F,%.1F)'><title>%s</title><circle class='fb' r='%.1F'/><g class='bl'><circle r='%.1F' fill='none' stroke='none'/>%s</g><circle class='hub' r='%.1F'/></g>",
                 $st[$state] ?? 'off', $x, $y, $e($title), $r, $r - 2, $b, $r * 0.16);
         };
         $pump = static function (float $x, float $y, array $a, string $label) use ($e, $st): string {
-            return sprintf("<g class='pmp f-%s' transform='translate(%.1f,%.1f)'><title>%s</title><circle r='12'/><path d='M-5,-7 L8,0 L-5,7 Z'/></g><text class='t-xs mut' x='%.1f' y='%.1f' text-anchor='middle'>%s</text>",
+            return sprintf("<g class='pmp f-%s' transform='translate(%.1F,%.1F)'><title>%s</title><circle r='12'/><path d='M-5,-7 L8,0 L-5,7 Z'/></g><text class='t-xs mut' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>",
                 $st[$a['state']] ?? 'off', $x, $y, $e($a['name']), $x, $y + 27, $e($label));
         };
         $pipe = static fn (string $path, string $kind, bool $active) => "<path class='pipe k-$kind" . ($active ? ' flow' : '') . "' d='$path'/>";
         $badge = static function (float $x, float $y, string $text, string $cls = '') use ($e): string {
             $w = mb_strlen($text) * 6.4 + 16;
-            return sprintf("<g class='bdg %s'><rect x='%.1f' y='%.1f' width='%.1f' height='20' rx='10'/><text x='%.1f' y='%.1f' text-anchor='middle'>%s</text></g>",
+            return sprintf("<g class='bdg %s'><rect x='%.1F' y='%.1F' width='%.1F' height='20' rx='10'/><text x='%.1F' y='%.1F' text-anchor='middle'>%s</text></g>",
                 $cls, $x - $w / 2, $y - 14, $w, $x, $y, $e($text));
         };
         $tank = function (float $x, float $y, float $w, float $h, ?float $level, float $min, float $max, string $title, string $big, string $sub) use ($e, $n): string {
             $scale = $max > 0 ? $max + 5 : 200.0;
             $pct = $level !== null ? max(0.0, min(1.0, $level / $scale)) : 0.0;
             $cls = ($level !== null && (($min > 0 && $level < $min) || ($max > 0 && $level > $max))) ? 'lv-warn' : 'lv-ok';
-            $o = sprintf("<rect class='tank' x='%.1f' y='%.1f' width='%.1f' height='%.1f' rx='12'/>", $x, $y, $w, $h);
+            $o = sprintf("<rect class='tank' x='%.1F' y='%.1F' width='%.1F' height='%.1F' rx='12'/>", $x, $y, $w, $h);
             if ($level !== null) {
                 $fh = ($h - 6) * $pct;
-                $o .= sprintf("<rect class='lv %s' x='%.1f' y='%.1f' width='%.1f' height='%.1f' rx='9'/>", $cls, $x + 3, $y + $h - 3 - $fh, $w - 6, $fh);
+                $o .= sprintf("<rect class='lv %s' x='%.1F' y='%.1F' width='%.1F' height='%.1F' rx='9'/>", $cls, $x + 3, $y + $h - 3 - $fh, $w - 6, $fh);
                 foreach ([[$min, 'min'], [$max, 'max']] as [$v, $lbl]) {
                     if ($v > 0) {
                         $my = $y + $h - 3 - ($h - 6) * min(1.0, $v / $scale);
-                        $o .= sprintf("<line class='mk' x1='%.1f' x2='%.1f' y1='%.1f' y2='%.1f'/>", $x + 3, $x + $w - 3, $my, $my);
+                        $o .= sprintf("<line class='mk' x1='%.1F' x2='%.1F' y1='%.1F' y2='%.1F'/>", $x + 3, $x + $w - 3, $my, $my);
                     }
                 }
             }
-            $o .= sprintf("<text class='t-xs mut' x='%.1f' y='%.1f' text-anchor='middle'>%s</text>", $x + $w / 2, $y + 18, $e($title));
-            $o .= sprintf("<text class='t-lg' x='%.1f' y='%.1f' text-anchor='middle'>%s</text>", $x + $w / 2, $y + $h / 2 + 12, $e($big));
-            $o .= sprintf("<text class='t-xs mut' x='%.1f' y='%.1f' text-anchor='middle'>%s</text>", $x + $w / 2, $y + $h / 2 + 28, $e($sub));
+            $o .= sprintf("<text class='t-xs mut' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>", $x + $w / 2, $y + 18, $e($title));
+            $o .= sprintf("<text class='t-lg' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>", $x + $w / 2, $y + $h / 2 + 12, $e($big));
+            $o .= sprintf("<text class='t-xs mut' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>", $x + $w / 2, $y + $h / 2 + 28, $e($sub));
             return $o;
         };
-        $zone = static fn (float $x, float $y, float $w, float $h, string $t) => sprintf("<rect class='zone' x='%.1f' y='%.1f' width='%.1f' height='%.1f' rx='14'/><text class='t-sm zt' x='%.1f' y='%.1f'>%s</text>", $x, $y, $w, $h, $x + 14, $y + 22, htmlspecialchars($t, ENT_QUOTES));
+        $zone = static fn (float $x, float $y, float $w, float $h, string $t) => sprintf("<rect class='zone' x='%.1F' y='%.1F' width='%.1F' height='%.1F' rx='14'/><text class='t-sm zt' x='%.1F' y='%.1F'>%s</text>", $x, $y, $w, $h, $x + 14, $y + 22, htmlspecialchars($t, ENT_QUOTES));
 
         $svgBack = '';   // Leitungen (hinten)
         $svg = '';       // Bauteile (vorne)
@@ -2386,7 +2449,7 @@ HTML;
         foreach ([['PCR12', 300], ['PCR13', 425]] as [$mx, $x]) {
             $v = $actuator($mx);
             if ($v !== null) {
-                $svg .= sprintf("<text class='t-xs mut' x='%d' y='424'>Mischer %s</text><rect class='mb' x='%d' y='432' width='80' height='6' rx='3'/><rect class='mf%s' x='%d' y='432' width='%.1f' height='6' rx='3'/><text class='t-xs b' x='%d' y='439' text-anchor='end'>%s %%</text>",
+                $svg .= sprintf("<text class='t-xs mut' x='%d' y='424'>Mischer %s</text><rect class='mb' x='%d' y='432' width='80' height='6' rx='3'/><rect class='mf%s' x='%d' y='432' width='%.1F' height='6' rx='3'/><text class='t-xs b' x='%d' y='439' text-anchor='end'>%s %%</text>",
                     $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 80 * max(0, min(100, $v)) / 100, $x + 118, $n($v, 0));
             }
         }
@@ -2464,7 +2527,7 @@ HTML;
             $pct = ($on && $fu !== null) ? max(0.0, min(100.0, $fu)) : null;
             $svg .= sprintf("<g class='fu f-%s'><title>%s · Frequenzumrichter</title><rect class='fbx' x='%d' y='446' width='76' height='28' rx='8'/>"
                 . "<text class='t-xs' x='%d' y='461'>FU %d</text><text class='t-xs b' x='%d' y='461' text-anchor='end'>%s</text>"
-                . "<rect class='fub' x='%d' y='466' width='64' height='3' rx='1.5'/><rect class='fuf' x='%d' y='466' width='%.1f' height='3' rx='1.5'/></g>",
+                . "<rect class='fub' x='%d' y='466' width='64' height='3' rx='1.5'/><rect class='fuf' x='%d' y='466' width='%.1F' height='3' rx='1.5'/></g>",
                 $st[$pp['state']] ?? 'off', $e($pp['name']), $bx - 38, $bx - 31, $k + 1, $bx + 31, $pct !== null ? $n($pct, 1) . ' %' : ($pp['state'] === 'fault' ? 'Stör.' : 'aus'),
                 $bx - 32, $bx - 32, 64 * ($pct ?? 0) / 100);
         }
@@ -2593,7 +2656,7 @@ HTML;
         foreach ([['PCR12', 4], ['PCR13', 186]] as [$mx, $x]) {
             $v = $actuator($mx);
             if ($v !== null) {
-                $c3 .= sprintf("<text class='t-xs mut' x='%d' y='98'>Mischer %s</text><rect class='mb' x='%d' y='105' width='120' height='6' rx='3'/><rect class='mf%s' x='%d' y='105' width='%.1f' height='6' rx='3'/><text class='t-xs b' x='%d' y='112' text-anchor='end'>%s %%</text>",
+                $c3 .= sprintf("<text class='t-xs mut' x='%d' y='98'>Mischer %s</text><rect class='mb' x='%d' y='105' width='120' height='6' rx='3'/><rect class='mf%s' x='%d' y='105' width='%.1F' height='6' rx='3'/><text class='t-xs b' x='%d' y='112' text-anchor='end'>%s %%</text>",
                     $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 120 * max(0, min(100, $v)) / 100, $x + 168, $n($v, 0));
             }
         }
@@ -2617,7 +2680,7 @@ HTML;
             $d4 .= $pipe("M$bx,98 L$bx,212", $on ? 'cons' : 'cold', $on);
             $d4 .= $pump($bx, 122, $pp, '');
             $pct = ($on && $fu !== null) ? max(0.0, min(100.0, $fu)) : null;
-            $d4 .= sprintf("<g class='fu f-%s'><title>%s</title><rect class='fbx' x='%d' y='146' width='84' height='30' rx='8'/><text class='t-xs' x='%d' y='162'>FU %d</text><text class='t-xs b' x='%d' y='162' text-anchor='end'>%s</text><rect class='fub' x='%d' y='168' width='72' height='3' rx='1.5'/><rect class='fuf' x='%d' y='168' width='%.1f' height='3' rx='1.5'/></g>",
+            $d4 .= sprintf("<g class='fu f-%s'><title>%s</title><rect class='fbx' x='%d' y='146' width='84' height='30' rx='8'/><text class='t-xs' x='%d' y='162'>FU %d</text><text class='t-xs b' x='%d' y='162' text-anchor='end'>%s</text><rect class='fub' x='%d' y='168' width='72' height='3' rx='1.5'/><rect class='fuf' x='%d' y='168' width='%.1F' height='3' rx='1.5'/></g>",
                 $st[$pp['state']] ?? 'off', $e($pp['name']), $bx - 42, $bx - 35, $k + 1, $bx + 35, $pct !== null ? $n($pct, 1) . ' %' : ($pp['state'] === 'fault' ? 'Stör.' : 'aus'), $bx - 36, $bx - 36, 72 * ($pct ?? 0) / 100);
         }
         $d4 .= "<g class='gauge' transform='translate(343,212)'><circle r='10'/><path d='M0,0 L5,-5'/></g>";

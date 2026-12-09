@@ -29,7 +29,7 @@ EER Erzeugung und System-EER selbst und erzeugt die Kachel „Kältezentrale“ 
 
 | Bereich | Variablen |
 |---|---|
-| EMU (Pumpen + Steuerung) | Bezug kWh (46880), Wirkleistung (29940), Scheinleistung (36866), U L1–L3, I L1–L3, cos φ L1–L3, Frequenz, Spannungsausfälle |
+| EMU (Pumpen + Steuerung) | Bezug Wh (46880, Faktor 0,001), Wirkleistung W (29940, Faktor 0,001), Scheinleistung (36866), U L1–L3, I L1–L3, cos φ L1–L3, Frequenz, Spannungsausfälle |
 | ONI | Außentemperatur, Wärmemenge gesamt/links/rechts (kW), Durchfluss links/rechts (m³/h), ΔT VL-RL links/rechts, VL/RL-Temperatur und Druck Werkzeugkühlung, Sollwert Druck, Stellwert Druckregler, Tank WRG Pegel/Temperatur |
 | Aggregate | Kältemaschinen PCD54/56/57_AH001 (Statuswort 0 = Aus, 1 = Ein, 2 = Störung, 4 = Sperre) |
 | Janitza UMG 801 „Trafo 5 Ausgänge“ | Leistung und Wirkenergie je Kältemaschine (W / Wh, Faktor 0,001 → kW / kWh) |
@@ -233,6 +233,11 @@ unter 640 px zeigt das Schema eine Hochkant-Ansicht mit den Bereichen untereinan
 (Akku/CPU) und lassen sich auch für die Desktop-Ansicht abschalten („Schema animieren“).
 
 ## Hinweise
+
+- Werden Umrechnungsfaktoren geändert, baut das Modul beim Übernehmen die Tageshistorie automatisch neu aus dem Archiv auf und berechnet die Baseline neu (manuell: „Historie neu aufbauen“ / `KAW_RebuildHistory($id)`).
+- Leistungen über 1.000 kW (Pumpen + Steuerung) bzw. 3.000 kW (je Kältemaschine) werden als „unplausibel – Faktor prüfen“ gemeldet.
+
+- Die Kacheln erzeugen Zahlen in SVG/CSS unabhängig von der Systemsprache (Dezimalpunkt). Vorher konnte eine deutsche Systemeinstellung das Schema zerstören (nur erste Buchstaben sichtbar, Symbole fehlten).
 
 - **Baseline** bezieht sich auf den Gesamtstrom (Kältemaschinen + Pumpen + Steuerung).
 - **Bezug (kWh):** Faktor 1, falls die Variable in kWh vorliegt (Anzeige „6,86 GWh“ kommt dann vom Profil).
