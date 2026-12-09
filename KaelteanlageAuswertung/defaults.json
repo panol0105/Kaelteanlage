@@ -4,8 +4,8 @@
    "Name": "PCD54",
    "Type": 0,
    "VariableID": 24776,
-   "PowerID": 0,
-   "CounterID": 0,
+   "PowerID": 27023,
+   "CounterID": 52159,
    "HoursID": 51843,
    "SetpointID": 39873
   },
@@ -13,8 +13,8 @@
    "Name": "PCD56",
    "Type": 0,
    "VariableID": 54536,
-   "PowerID": 0,
-   "CounterID": 0,
+   "PowerID": 44225,
+   "CounterID": 17290,
    "HoursID": 53738,
    "SetpointID": 10313
   },
@@ -22,8 +22,8 @@
    "Name": "PCD57",
    "Type": 0,
    "VariableID": 34283,
-   "PowerID": 0,
-   "CounterID": 0,
+   "PowerID": 55717,
+   "CounterID": 24870,
    "HoursID": 14688,
    "SetpointID": 16061
   },

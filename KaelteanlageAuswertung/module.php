@@ -111,8 +111,8 @@ class KaelteanlageAuswertung extends IPSModule
         $this->RegisterPropertyFloat('ChillerSetpointFactor', 0.1);
         $this->RegisterPropertyFloat('PressureSetpointFactor', 0.01);
         $this->RegisterPropertyFloat('HoursFactor', 1.0);
-        $this->RegisterPropertyFloat('ChillerPowerFactor', 1.0);
-        $this->RegisterPropertyFloat('ChillerCounterFactor', 1.0);
+        $this->RegisterPropertyFloat('ChillerPowerFactor', 0.001);    // Janitza UMG 801: W -> kW
+        $this->RegisterPropertyFloat('ChillerCounterFactor', 0.001);  // Janitza UMG 801: Wh -> kWh
 
         // Kachel-Visualisierung
         $this->RegisterPropertyString('TileTitle', 'Kältezentrale');
@@ -584,8 +584,31 @@ class KaelteanlageAuswertung extends IPSModule
         $history = $this->loadHistory();
         $known = array_flip(array_column($history, 'd'));
         $added = 0;
+        $completed = 0;
         foreach (array_unique(array_merge(array_keys($el), array_keys($ela), array_keys($th))) as $d) {
             if (isset($known[$d])) {
+                // Bereits vorhandene Archiv-Tage ergänzen (z. B. Kältemaschinen-Zähler erst später archiviert)
+                $k = $known[$d];
+                $r = $history[$k];
+                if (($r['src'] ?? '') !== 'archiv') {
+                    continue;
+                }
+                $changed = false;
+                foreach (['eln' => $el[$d] ?? null, 'ela' => $ela[$d] ?? null] as $f => $v) {
+                    if (($r[$f] ?? null) === null && $v !== null) {
+                        $r[$f] = round(max(0.0, $v), 2);
+                        $changed = true;
+                    }
+                }
+                if (($r['th'] ?? null) === null && isset($th[$d])) {
+                    $r['th'] = round(max(0.0, $th[$d]) * 24, 2);
+                    $changed = true;
+                }
+                if ($changed) {
+                    $r['el'] = ($r['eln'] !== null || $r['ela'] !== null) ? round((float) $r['eln'] + (float) $r['ela'], 2) : null;
+                    $history[$k] = $r;
+                    $completed++;
+                }
                 continue;
             }
             $tavg = $t[$d] ?? null;
@@ -610,7 +633,7 @@ class KaelteanlageAuswertung extends IPSModule
             $added++;
         }
         $this->storeHistory($history);
-        return sprintf('%d Tage aus dem Archiv übernommen (Pumpen+Steuerung: %d, Kältemaschinen: %d, Kälte: %d, Temperatur: %d Tage gefunden).', $added, count($el), count($ela), count($th), count($t));
+        return sprintf('%d Tage aus dem Archiv übernommen, %d ergänzt (Pumpen+Steuerung: %d, Kältemaschinen: %d, Kälte: %d, Temperatur: %d Tage gefunden).', $added, $completed, count($el), count($ela), count($th), count($t));
     }
 
     /**

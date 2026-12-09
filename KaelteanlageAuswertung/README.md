@@ -31,7 +31,8 @@ EER Erzeugung und System-EER selbst und erzeugt die Kachel „Kältezentrale“ 
 |---|---|
 | EMU (Pumpen + Steuerung) | Bezug kWh (46880), Wirkleistung (29940), Scheinleistung (36866), U L1–L3, I L1–L3, cos φ L1–L3, Frequenz, Spannungsausfälle |
 | ONI | Außentemperatur, Wärmemenge gesamt/links/rechts (kW), Durchfluss links/rechts (m³/h), ΔT VL-RL links/rechts, VL/RL-Temperatur und Druck Werkzeugkühlung, Sollwert Druck, Stellwert Druckregler, Tank WRG Pegel/Temperatur |
-| Aggregate | Kältemaschinen PCD54/56/57_AH001 (Statuswort 0 = Aus, 1 = Ein, 2 = Störung, 4 = Sperre), je Maschine optional Leistung kW und Zähler kWh |
+| Aggregate | Kältemaschinen PCD54/56/57_AH001 (Statuswort 0 = Aus, 1 = Ein, 2 = Störung, 4 = Sperre) |
+| Janitza UMG 801 „Trafo 5 Ausgänge“ | Leistung und Wirkenergie je Kältemaschine (W / Wh, Faktor 0,001 → kW / kWh) |
 | Störmeldungen | AlarmS1, AlarmS2 (1 = aktiv) |
 
 ### Alle Punkte der Modbus-Liste sind vorbelegt
@@ -46,7 +47,21 @@ Dort steht in Spalte M für jeden Datenpunkt, wo er im Modul verwendet wird, und
 | Einzelfelder | Kreis 2 Werkzeugkühlung (Vorlauf PCB31-CT105, Rücklauf PCR31-CT102), Anzahl Lüfter Freikühler | Input 14, 18, 262, 264 |
 
 Alle Listen sind mit den Objekt-IDs der Instanzen „ONI – Modbus Schnittstelle“ und „ONI Modbus Erweiterung“ vorbelegt
-(Stand Screenshots 09.12.2026). Offen ist nur der Strom der Kältemaschinen (Spalten Leistung/Zähler in der Aggregate-Liste).
+(Stand Screenshots 09.12.2026).
+
+### Strom der Kältemaschinen (Janitza UMG 801)
+
+| Kältemaschine | Leistung | Zähler | Messpunkt |
+|---|---|---|---|
+| PCD54 (Trane) | 27023 | 52159 | Modul 7 |
+| PCD56 (Trane) | 44225 | 17290 | Modul 8 |
+| PCD57 (Lennox) | 55717 | 24870 | Master 1 |
+
+Der Janitza liefert W bzw. Wh (die Anzeige skaliert automatisch auf kW/MWh/GWh). Deshalb sind
+„Faktor Leistung Kältemaschinen“ und „Faktor Zähler Kältemaschinen“ mit **0,001** vorbelegt.
+Falls die Rohwerte in Ihrer Instanz bereits kW/kWh sind: beide Faktoren auf 1 stellen.
+Für die automatische Baseline müssen die Zähler 52159/17290/24870 archiviert sein (Aggregation „Zähler“).
+Werden sie erst später archiviert, ergänzt „Historie aus Archiv übernehmen“ die bereits übernommenen Tage.
 
 ### Regelkreise und Stellglieder
 | Regelkreis | Istwert | Sollwert (Faktor) | Toleranz / Verzögerung |
@@ -166,7 +181,7 @@ KAW_ResetTotals(int $InstanzID);
 | Punkt | Festlegung |
 |---|---|
 | EMU-Zähler | misst nur Pumpen + Steuerung |
-| Strom Kältemaschinen | Variablen werden in der Aggregate-Liste ausgewählt; weitere Kältemaschinen unten anhängen (bis 40 Einträge) |
+| Strom Kältemaschinen | Janitza UMG 801 vorbelegt (W/Wh, Faktor 0,001); weitere Kältemaschinen in der Aggregate-Liste unten anhängen |
 | Push-Meldungen | Kachel-Visualisierung – Instanz unter „Allgemein“ auswählen |
 | Datenpunkte | alle Punkte der Modbus-Liste vorbelegt (siehe oben) |
 | Baseline | 01.06.2026 – 30.11.2026, **automatisch** berechnet (siehe unten) |
