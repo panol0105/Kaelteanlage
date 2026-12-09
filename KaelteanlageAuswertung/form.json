@@ -1,0 +1,1180 @@
+{
+    "elements": [
+        {
+            "type": "Label",
+            "caption": "Auswertung der Kälteanlage (EMU-Energiezähler + ONI-Modbus-Schnittstelle) inkl. Energieleistungskennzahlen nach ISO 50001."
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Allgemein",
+            "expanded": true,
+            "items": [
+                {
+                    "type": "NumberSpinner",
+                    "name": "UpdateInterval",
+                    "caption": "Auswerteintervall",
+                    "suffix": " s",
+                    "minimum": 10
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "WarningDelay",
+                    "caption": "Verzögerung Warnungen/Hinweise (Störungen sofort)",
+                    "suffix": " s",
+                    "minimum": 0
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "CommTimeout",
+                    "caption": "Kommunikations-Timeout",
+                    "suffix": " s",
+                    "minimum": 30
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "EnableArchive",
+                    "caption": "Ergebnisvariablen automatisch archivieren"
+                },
+                {
+                    "type": "Select",
+                    "name": "NotificationType",
+                    "caption": "Push-Benachrichtigung",
+                    "options": [
+                        {
+                            "caption": "Keine",
+                            "value": 0
+                        },
+                        {
+                            "caption": "Kachel-Visualisierung (VISU_PostNotification)",
+                            "value": 1
+                        },
+                        {
+                            "caption": "WebFront (WFC_PushNotification)",
+                            "value": 2
+                        }
+                    ]
+                },
+                {
+                    "type": "SelectInstance",
+                    "name": "NotificationInstanceID",
+                    "caption": "Visualisierungs-Instanz"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Energiezähler EMU – Pumpen + Steuerung (Nebenverbraucher)",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Der EMU erfasst Pumpen und Steuerung. Der Strom der Kältemaschinen wird je Maschine in der Aggregate-Liste angegeben."
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "EnergyCounterID",
+                    "caption": "Bezug (kWh) – Zählerstand",
+                    "width": "600px"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "EnergyCounterFactor",
+                    "caption": "Faktor Zählerstand → kWh",
+                    "digits": 4
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "ActivePowerID",
+                    "caption": "Wirkleistung",
+                    "width": "600px"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "ActivePowerFactor",
+                    "caption": "Faktor Wirkleistung → kW",
+                    "digits": 4
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "ApparentPowerID",
+                    "caption": "Scheinleistung (kVA)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "VoltageL1ID",
+                    "caption": "Spannung L1 (V)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "VoltageL2ID",
+                    "caption": "Spannung L2 (V)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "VoltageL3ID",
+                    "caption": "Spannung L3 (V)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CurrentL1ID",
+                    "caption": "Strom L1 (A)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CurrentL2ID",
+                    "caption": "Strom L2 (A)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CurrentL3ID",
+                    "caption": "Strom L3 (A)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "PowerFactorL1ID",
+                    "caption": "Leistungsfaktor L1",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "PowerFactorL2ID",
+                    "caption": "Leistungsfaktor L2",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "PowerFactorL3ID",
+                    "caption": "Leistungsfaktor L3",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "FrequencyID",
+                    "caption": "Frequenz (Hz)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "PowerFailuresID",
+                    "caption": "Spannungsausfälle (Zähler)",
+                    "width": "600px"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "ONI – Kälteleistung, Hydraulik, Tank",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "SelectVariable",
+                    "name": "OutdoorTempID",
+                    "caption": "Außentemperatur (°C)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CoolingTotalID",
+                    "caption": "Wärmemenge gesamt (kW)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CoolingLeftID",
+                    "caption": "Wärmemenge WK links (kW)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CoolingRightID",
+                    "caption": "Wärmemenge WK rechts (kW)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "FlowLeftID",
+                    "caption": "Durchfluss links PCB31-CF103 (m³/h)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "FlowRightID",
+                    "caption": "Durchfluss rechts PCB31-CF106 (m³/h)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "DeltaTLeftID",
+                    "caption": "Temperaturdifferenz VL-RL WK 1 links (K)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "DeltaTRightID",
+                    "caption": "Temperaturdifferenz VL-RL WK 2 rechts (K)",
+                    "width": "600px"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "HeatCapacity",
+                    "caption": "Volumetrische Wärmekapazität (Wasser ≈ 1,163)",
+                    "suffix": " kWh/(m³·K)",
+                    "digits": 3
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "SupplyTempID",
+                    "caption": "Werkzeugkühlung Vorlauf PCB31-CT102 (°C)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "ReturnTempID",
+                    "caption": "Werkzeugkühlung Rücklauf PCR31-CT101 (°C)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "SupplyTemp2ID",
+                    "caption": "Werkzeugkühlung Vorlauf Kreis 2 PCB31-CT105 (°C) – Input 14",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "ReturnTemp2ID",
+                    "caption": "Werkzeugkühlung Rücklauf Kreis 2 PCR31-CT102 (°C) – Input 18",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "SupplyPressureID",
+                    "caption": "Werkzeugkühlung Druck Vorlauf PCB31-CP101 (bar)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "PressureSetpointID",
+                    "caption": "Sollwert Druck Werkzeugkühlung (Rohwert)",
+                    "width": "600px"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "PressureSetpointFactor",
+                    "caption": "Faktor Sollwert Druck → bar",
+                    "digits": 4
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "TankLevelID",
+                    "caption": "Tank WRG Pegelsonde PCD21-CP101 (cm)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "TankTempID",
+                    "caption": "Tank WRG Temperatur PCD21-CT102 (°C)",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "CommCheckID",
+                    "caption": "Kommunikationsprüfung ONI: zyklisch gelesene Variable (z. B. Tank WRG Pegel)",
+                    "width": "600px"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Für den Freikühlanteil (ISO 50001): Modbus Input 262 / 264 in der ONI-Instanz anlegen und hier auswählen:"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "FreeCoolerFans1ID",
+                    "caption": "Anzahl Lüfter Ein Freikühler PCD21",
+                    "width": "600px"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "FreeCoolerFans2ID",
+                    "caption": "Anzahl Lüfter Ein Freikühler PCD22",
+                    "width": "600px"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Aggregate (Kältemaschinen, Pumpen, Freikühler-Lüfter)",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Statusvariable: 0 = Aus, 1 = Ein, 2 = Störung, 4 = Sperre (Modbus-Statuswort) oder Boolean. Ohne Statusvariable gilt eine Maschine ab der Mindestleistung als in Betrieb."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Alle 54 Statuswörter der Modbus-Liste sind vorbelegt (3 Kältemaschinen, 14 Pumpen, 24 Freikühler-Lüfter, Heizung, Dachventilatoren, Luftheizgeräte). Einträge ohne Variable werden ignoriert. Weitere Kältemaschinen mit „Hinzufügen“ unten anhängen."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Leistung/Zähler der Kältemaschinen ergeben „EER Erzeugung“ und den Strom Kälteanlagen (z. B. die Variablen aus dem bisherigen EER-Skript). Zähler hat Vorrang vor Leistung. Reihenfolge nicht nachträglich ändern – Zähler hängen am Listenplatz."
+                },
+                {
+                    "type": "List",
+                    "name": "Aggregates",
+                    "caption": "Aggregate",
+                    "rowCount": 12,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Bezeichnung",
+                            "name": "Name",
+                            "width": "260px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Typ",
+                            "name": "Type",
+                            "width": "180px",
+                            "add": 0,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Kältemaschine",
+                                        "value": 0
+                                    },
+                                    {
+                                        "caption": "Pumpe",
+                                        "value": 1
+                                    },
+                                    {
+                                        "caption": "Freikühler-Lüfter",
+                                        "value": 2
+                                    },
+                                    {
+                                        "caption": "Sonstiges",
+                                        "value": 3
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "caption": "Statusvariable",
+                            "name": "VariableID",
+                            "width": "160px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Leistung kW",
+                            "name": "PowerID",
+                            "width": "160px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Zähler kWh",
+                            "name": "CounterID",
+                            "width": "160px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Betriebsstunden SPS",
+                            "name": "HoursID",
+                            "width": "160px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Sollwert (KM)",
+                            "name": "SetpointID",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "ChillerPowerFactor",
+                    "caption": "Faktor Leistung Kältemaschinen → kW",
+                    "digits": 4
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "ChillerCounterFactor",
+                    "caption": "Faktor Zähler Kältemaschinen → kWh",
+                    "digits": 4
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "HoursFactor",
+                    "caption": "Faktor SPS-Betriebsstunden → h",
+                    "digits": 4
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "ChillerSetpointFactor",
+                    "caption": "Faktor Sollwert Kältemaschinen → °C (80 = 8,0 °C; nur bei Integer-Rohwert)",
+                    "digits": 4
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "MaxStartsPerHour",
+                    "caption": "Max. Starts pro Stunde (Takten, 0 = aus)",
+                    "minimum": 0
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Störmeldungen",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Laut Modbus-Liste: 0 = inaktiv, 1 = aktiv. „Störung bei FALSE“ nur für Öffner-Kontakte setzen. Vorbelegte Einträge ohne Variable werden ignoriert – Variable auswählen, sobald der Datenpunkt in der Modbus-Instanz angelegt ist."
+                },
+                {
+                    "type": "List",
+                    "name": "Alarms",
+                    "caption": "Störmeldungen",
+                    "rowCount": 12,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Bezeichnung",
+                            "name": "Name",
+                            "width": "450px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Variable",
+                            "name": "VariableID",
+                            "width": "200px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Störung bei FALSE",
+                            "name": "ActiveOnFalse",
+                            "width": "auto",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Regelkreise und Stellglieder",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Regelkreis: Meldung, wenn |Ist − Soll × Faktor| länger als „Minuten“ über der Toleranz liegt. Temperatur-Sollwerte der ONI: Faktor 0,1 (290 = 29,0 °C). Faktoren gelten nur für Integer-Rohwerte – ist der Faktor schon in der Modbus-Vorlage gesetzt (Float-Variable), wird nicht erneut umgerechnet."
+                },
+                {
+                    "type": "List",
+                    "name": "Loops",
+                    "caption": "Regelkreise",
+                    "rowCount": 6,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Bezeichnung",
+                            "name": "Name",
+                            "width": "250px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Istwert",
+                            "name": "ActualID",
+                            "width": "130px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Sollwert",
+                            "name": "SetpointID",
+                            "width": "130px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Faktor Soll",
+                            "name": "Factor",
+                            "width": "90px",
+                            "add": 0.1,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 3
+                            }
+                        },
+                        {
+                            "caption": "Toleranz K",
+                            "name": "Tolerance",
+                            "width": "90px",
+                            "add": 2.0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1
+                            }
+                        },
+                        {
+                            "caption": "Minuten",
+                            "name": "Minutes",
+                            "width": "80px",
+                            "add": 30,
+                            "edit": {
+                                "type": "NumberSpinner"
+                            }
+                        },
+                        {
+                            "caption": "Stufe",
+                            "name": "Level",
+                            "width": "auto",
+                            "add": 1,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Hinweis",
+                                        "value": 1
+                                    },
+                                    {
+                                        "caption": "Warnung",
+                                        "value": 2
+                                    },
+                                    {
+                                        "caption": "Störung",
+                                        "value": 3
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Stellglied: Meldung, wenn der Stellwert × Faktor länger als „Minuten“ über der Schwelle (Anschlag) liegt."
+                },
+                {
+                    "type": "List",
+                    "name": "Actuators",
+                    "caption": "Stellglieder",
+                    "rowCount": 4,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Bezeichnung",
+                            "name": "Name",
+                            "width": "250px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Stellwert",
+                            "name": "VariableID",
+                            "width": "130px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Faktor → %",
+                            "name": "Factor",
+                            "width": "90px",
+                            "add": 0.1,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 3
+                            }
+                        },
+                        {
+                            "caption": "Anschlag ab %",
+                            "name": "Threshold",
+                            "width": "110px",
+                            "add": 99.0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1
+                            }
+                        },
+                        {
+                            "caption": "Minuten",
+                            "name": "Minutes",
+                            "width": "80px",
+                            "add": 60,
+                            "edit": {
+                                "type": "NumberSpinner"
+                            }
+                        },
+                        {
+                            "caption": "Stufe",
+                            "name": "Level",
+                            "width": "auto",
+                            "add": 1,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Hinweis",
+                                        "value": 1
+                                    },
+                                    {
+                                        "caption": "Warnung",
+                                        "value": 2
+                                    },
+                                    {
+                                        "caption": "Störung",
+                                        "value": 3
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Grenzwertüberwachung weiterer Messwerte",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Weitere Messwerte der Modbus-Liste (Tank Freikühler, Tanks PCD51/PCD31, Rücklauf Freikühler). Min/Max 0 = keine Überwachung."
+                },
+                {
+                    "type": "List",
+                    "name": "Limits",
+                    "caption": "Messwerte",
+                    "rowCount": 6,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Bezeichnung",
+                            "name": "Name",
+                            "width": "320px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Variable",
+                            "name": "VariableID",
+                            "width": "180px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Min",
+                            "name": "Min",
+                            "width": "90px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1
+                            }
+                        },
+                        {
+                            "caption": "Max",
+                            "name": "Max",
+                            "width": "90px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1
+                            }
+                        },
+                        {
+                            "caption": "Stufe",
+                            "name": "Level",
+                            "width": "auto",
+                            "add": 2,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Hinweis",
+                                        "value": 1
+                                    },
+                                    {
+                                        "caption": "Warnung",
+                                        "value": 2
+                                    },
+                                    {
+                                        "caption": "Störung",
+                                        "value": 3
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Grenzwerte",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Netz",
+                    "bold": true
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "NominalVoltage",
+                    "caption": "Nennspannung",
+                    "suffix": " V",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "VoltageTolerance",
+                    "caption": "Toleranz Spannung (EN 50160: ±10 %)",
+                    "suffix": " %",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "VoltageImbalanceMax",
+                    "caption": "Max. Spannungsunsymmetrie (EN 50160: 2 %)",
+                    "suffix": " %",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "CurrentImbalanceMax",
+                    "caption": "Max. Stromunsymmetrie",
+                    "suffix": " %",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "CurrentImbalanceMinCurrent",
+                    "caption": "Stromunsymmetrie erst ab mittlerem Strom",
+                    "suffix": " A",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "FrequencyTolerance",
+                    "caption": "Toleranz Frequenz",
+                    "suffix": " Hz",
+                    "digits": 2
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "PowerFactorMin",
+                    "caption": "Min. cos φ",
+                    "digits": 2
+                },
+                {
+                    "type": "Label",
+                    "caption": "Effizienz",
+                    "bold": true
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "EERMinPower",
+                    "caption": "System-EER erst ab elektrischer Gesamtleistung",
+                    "suffix": " kW",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "EERMin",
+                    "caption": "Min. System-EER (0 = aus)",
+                    "digits": 2
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "PlausibilityMax",
+                    "caption": "Max. Abweichung Kälteleistung berechnet/gemessen",
+                    "suffix": " %",
+                    "digits": 1
+                },
+                {
+                    "type": "Label",
+                    "caption": "Hydraulik",
+                    "bold": true
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "SupplyTempMax",
+                    "caption": "Max. Vorlauftemperatur Werkzeugkühlung (0 = aus)",
+                    "suffix": " °C",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "DeltaTMin",
+                    "caption": "Min. Spreizung RL − VL (0 = aus)",
+                    "suffix": " K",
+                    "digits": 2
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "FlowMin",
+                    "caption": "Min. Durchfluss je Kreis (0 = aus)",
+                    "suffix": " m³/h",
+                    "digits": 1
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "MonitorPressure",
+                    "caption": "Druckregelung überwachen (Skalierung Sollwert vorher prüfen!)"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "PressureTolerance",
+                    "caption": "Max. Druckabweichung",
+                    "suffix": " bar",
+                    "digits": 2
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "TankLevelMin",
+                    "caption": "Tank WRG min. Füllstand (0 = aus)",
+                    "suffix": " cm"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "TankLevelMax",
+                    "caption": "Tank WRG max. Füllstand (0 = aus)",
+                    "suffix": " cm"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "TankTempMax",
+                    "caption": "Tank WRG max. Temperatur (0 = aus)",
+                    "suffix": " °C",
+                    "digits": 1
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Kachel-Visualisierung „Kältezentrale“",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Variable „Kältezentrale Übersicht“ in der Kachel-Visualisierung als Kachel hinzufügen – passt sich jeder Größe an."
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "TileTitle",
+                    "caption": "Überschrift"
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "RingLeftName",
+                            "caption": "Name Kreis links"
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "RingRightName",
+                            "caption": "Name Kreis rechts"
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "MinChillerPower",
+                    "caption": "Kältemaschine gilt als in Betrieb ab",
+                    "suffix": " kW",
+                    "digits": 1
+                },
+                {
+                    "type": "Label",
+                    "caption": "Ampel-Grenzen: OK ab / Prüfen ab – darunter kritisch",
+                    "bold": true
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "NumberSpinner",
+                            "name": "GenThresholdOk",
+                            "caption": "EER Erzeugung OK ab",
+                            "digits": 2
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "GenThresholdCheck",
+                            "caption": "EER Erzeugung Prüfen ab",
+                            "digits": 2
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "NumberSpinner",
+                            "name": "SysThresholdOk",
+                            "caption": "System-EER OK ab",
+                            "digits": 2
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "SysThresholdCheck",
+                            "caption": "System-EER Prüfen ab",
+                            "digits": 2
+                        }
+                    ]
+                },
+                {
+                    "type": "Select",
+                    "name": "FontMode",
+                    "caption": "Schrift Poppins",
+                    "options": [
+                        {
+                            "caption": "Google Fonts (Internet am Endgerät nötig)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "Lokal vom Symcon-Server",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "FontPath",
+                    "caption": "Pfad lokale Schrift (Poppins-Regular/-Medium/-SemiBold/-Bold.ttf)"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "ISO 50001 – Energieleistungskennzahlen",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "NumberSpinner",
+                    "name": "MinCoolingActive",
+                    "caption": "Anlage gilt als aktiv ab Kälteleistung",
+                    "suffix": " kW",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "CDDBase",
+                    "caption": "Basistemperatur Kühlgradtage",
+                    "suffix": " °C",
+                    "digits": 1
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "CO2Factor",
+                    "caption": "CO₂-Emissionsfaktor Strom (UBA 2025: 344)",
+                    "suffix": " g/kWh"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "EnergyPrice",
+                    "caption": "Strompreis (0 = keine Kostenberechnung, z. B. bei Spotmarkt-Einkauf)",
+                    "suffix": " €/kWh",
+                    "digits": 4
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "EERTarget",
+                    "caption": "EnPI-Ziel System-EER Monat (0 = aus)",
+                    "digits": 2
+                },
+                {
+                    "type": "Label",
+                    "caption": "Baseline (ISO 50006): Strom gesamt/Tag = a + b · Kälteenergie/Tag + c · Kühlgradtage",
+                    "bold": true
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "BaselineFrom",
+                            "caption": "Baseline von (JJJJ-MM-TT)",
+                            "validate": "^(\\d{4}-\\d{2}-\\d{2})?$"
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "BaselineTo",
+                            "caption": "Baseline bis (JJJJ-MM-TT)",
+                            "validate": "^(\\d{4}-\\d{2}-\\d{2})?$"
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "NumberSpinner",
+                            "name": "BaselineA",
+                            "caption": "a (kWh/Tag)",
+                            "digits": 3
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "BaselineB",
+                            "caption": "b (kWh el / kWh Kälte)",
+                            "digits": 6
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "BaselineC",
+                            "caption": "c (kWh / Kd)",
+                            "digits": 3
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "BaselineR2",
+                            "caption": "R²",
+                            "digits": 3
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "BaselineN",
+                            "caption": "Tage"
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "AutoBaseline",
+                    "caption": "Baseline nach Ende des Zeitraums automatisch aus dem Archiv berechnen (einmalig je Zeitraum)"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Voraussetzung: Strom der Kältemaschinen ist in der Aggregate-Liste eingetragen und für den Zeitraum archiviert. a, b, c werden dann automatisch gesetzt (oder per „Baseline berechnen“ / manuell)."
+                }
+            ]
+        }
+    ],
+    "actions": [
+        {
+            "type": "Button",
+            "caption": "Jetzt auswerten",
+            "onClick": "KAW_Update($id);"
+        },
+        {
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "NumberSpinner",
+                    "name": "ImportDays",
+                    "caption": "Tage",
+                    "minimum": 1,
+                    "maximum": 800,
+                    "value": 365
+                },
+                {
+                    "type": "Button",
+                    "caption": "Historie aus Archiv übernehmen",
+                    "onClick": "echo KAW_ImportHistory($id, $ImportDays);"
+                }
+            ]
+        },
+        {
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "Button",
+                    "caption": "Baseline berechnen",
+                    "onClick": "echo KAW_CalculateBaseline($id);"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Baseline-Status",
+                    "onClick": "echo KAW_GetBaselineInfo($id);"
+                }
+            ]
+        },
+        {
+            "type": "Button",
+            "caption": "EnPI-Historie als CSV exportieren",
+            "onClick": "KAW_ExportCSV($id); echo 'CSV wurde im Medienobjekt „EnPI-Export (CSV)“ unterhalb der Instanz gespeichert.';"
+        },
+        {
+            "type": "Button",
+            "caption": "Gesamtzähler zurücksetzen",
+            "confirm": "Kälteenergie gesamt, Betriebsstunden (ohne SPS-Quelle) und Starts wirklich zurücksetzen?",
+            "onClick": "KAW_ResetTotals($id);"
+        },
+        {
+            "type": "Label",
+            "caption": "Betriebsstunden übernehmen: KAW_SetOperatingHours($id, Listenplatz ab 1, Stunden);"
+        }
+    ],
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Auswertung aktiv"
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "Keine Quellvariablen konfiguriert"
+        },
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "Mindestens eine konfigurierte Variable existiert nicht (siehe Debug)"
+        }
+    ]
+}

@@ -1,0 +1,1077 @@
+{
+ "Aggregates": [
+  {
+   "Name": "PCD54",
+   "Type": 0,
+   "VariableID": 24776,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 52980
+  },
+  {
+   "Name": "PCD56",
+   "Type": 0,
+   "VariableID": 54536,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 27807
+  },
+  {
+   "Name": "PCD57",
+   "Type": 0,
+   "VariableID": 34283,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 40595
+  },
+  {
+   "Name": "Pumpe P693 (PCC11-AP001)",
+   "Type": 1,
+   "VariableID": 17839,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P120 (PCC12-AP001)",
+   "Type": 1,
+   "VariableID": 29775,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P220 (PCC13-AP001)",
+   "Type": 1,
+   "VariableID": 53042,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P691 (PCC21-AP001)",
+   "Type": 1,
+   "VariableID": 33368,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P690 (PCC22-AP001)",
+   "Type": 1,
+   "VariableID": 44335,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe PCC31-AP001 (FU)",
+   "Type": 1,
+   "VariableID": 36722,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe PCC31-AP002 (FU)",
+   "Type": 1,
+   "VariableID": 46436,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe PCC31-AP003 (FU)",
+   "Type": 1,
+   "VariableID": 13460,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P130 (PCC54-AP001)",
+   "Type": 1,
+   "VariableID": 26470,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P230 (PCC56-AP001)",
+   "Type": 1,
+   "VariableID": 46062,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe PCC57-AP001",
+   "Type": 1,
+   "VariableID": 43498,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe PCC58-AP001",
+   "Type": 1,
+   "VariableID": 41223,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P692 (PCC71-AP001)",
+   "Type": 1,
+   "VariableID": 37705,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Pumpe P694 (PCC72-AP001)",
+   "Type": 1,
+   "VariableID": 50853,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN001",
+   "Type": 2,
+   "VariableID": 44471,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN002",
+   "Type": 2,
+   "VariableID": 11146,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN003",
+   "Type": 2,
+   "VariableID": 43520,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN004",
+   "Type": 2,
+   "VariableID": 48688,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN005",
+   "Type": 2,
+   "VariableID": 48529,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN006",
+   "Type": 2,
+   "VariableID": 35223,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN007",
+   "Type": 2,
+   "VariableID": 37496,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN008",
+   "Type": 2,
+   "VariableID": 56102,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN009",
+   "Type": 2,
+   "VariableID": 25777,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN010",
+   "Type": 2,
+   "VariableID": 14842,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN011",
+   "Type": 2,
+   "VariableID": 15572,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD21-AN012",
+   "Type": 2,
+   "VariableID": 42184,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN001",
+   "Type": 2,
+   "VariableID": 30287,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN002",
+   "Type": 2,
+   "VariableID": 45315,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN003",
+   "Type": 2,
+   "VariableID": 32740,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN004",
+   "Type": 2,
+   "VariableID": 30411,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN005",
+   "Type": 2,
+   "VariableID": 27872,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN006",
+   "Type": 2,
+   "VariableID": 57264,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN007",
+   "Type": 2,
+   "VariableID": 17721,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN008",
+   "Type": 2,
+   "VariableID": 18793,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN009",
+   "Type": 2,
+   "VariableID": 20586,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN010",
+   "Type": 2,
+   "VariableID": 10118,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN011",
+   "Type": 2,
+   "VariableID": 46749,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Freikühler-Lüfter PCD22-AN012",
+   "Type": 2,
+   "VariableID": 32655,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Heizung 1. Stufe W693",
+   "Type": 3,
+   "VariableID": 38591,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Heizung 2. Stufe W693",
+   "Type": 3,
+   "VariableID": 51984,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Heizung 3. Stufe W693",
+   "Type": 3,
+   "VariableID": 43968,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Dachventilator W800.1",
+   "Type": 3,
+   "VariableID": 15195,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Dachventilator W800.2",
+   "Type": 3,
+   "VariableID": 32406,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Dachventilator W800.3",
+   "Type": 3,
+   "VariableID": 57319,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Dachventilator W800.4",
+   "Type": 3,
+   "VariableID": 44707,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Luftheizgerät W692.1 Produktion",
+   "Type": 3,
+   "VariableID": 35989,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Luftheizgerät W692.2 Produktion",
+   "Type": 3,
+   "VariableID": 13674,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Luftheizgerät W692.3 Produktion",
+   "Type": 3,
+   "VariableID": 16976,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Luftheizgerät W692.4 Produktion",
+   "Type": 3,
+   "VariableID": 21231,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Luftheizgerät W692.5 Druckluftzentrale",
+   "Type": 3,
+   "VariableID": 12441,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  },
+  {
+   "Name": "Luftheizgerät W692.6 Maschinenraum",
+   "Type": 3,
+   "VariableID": 30825,
+   "PowerID": 0,
+   "CounterID": 0,
+   "HoursID": 0,
+   "SetpointID": 0
+  }
+ ],
+ "Alarms": [
+  {
+   "Name": "Alarm S1 Motorschutz und Thermokontakt Luftheizgerät W692.5 _123M2",
+   "VariableID": 49389,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S2 Motorschutz und Thermokontakt Luftheizgerät W692.6 _124M2",
+   "VariableID": 27449,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S5 Motorschutz Dachventilator W800.1 O.K. _16M2",
+   "VariableID": 52597,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S6 Motorschutz Dachventilator W800.2 O.K. _17M2",
+   "VariableID": 59805,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S7 Motorschutz Dachventilator W800.3 O.K. _18M2",
+   "VariableID": 24912,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S8 Motorschutz Dachventilator W800.4 O.K. _19M2",
+   "VariableID": 17183,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S9 Störung Pumpe PCC54-AP001",
+   "VariableID": 10510,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S10 Störung Pumpe PCC56-AP001",
+   "VariableID": 53032,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S11 Störung Pumpe PCC12-AP001",
+   "VariableID": 23848,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S12 Störung Pumpe PCC13-AP001",
+   "VariableID": 50107,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S13 Störung Pumpe PCC57-AP001",
+   "VariableID": 53450,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S18 Steuerspannung 230VAC Netzüberwachung",
+   "VariableID": 53363,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S19 Störung Lüfter PCD21-AN001",
+   "VariableID": 15983,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S20 Störung Lüfter PCD21-AN002",
+   "VariableID": 17864,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S21 Störung Lüfter PCD21-AN003",
+   "VariableID": 32739,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S22 Störung Lüfter PCD21-AN004",
+   "VariableID": 27478,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S23 Störung Lüfter PCD21-AN005",
+   "VariableID": 48160,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S24 Störung Lüfter PCD21-AN006",
+   "VariableID": 15801,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S25 Störung Lüfter PCD21-AN007",
+   "VariableID": 31820,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S26 Störung Lüfter PCD21-AN008",
+   "VariableID": 20283,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S27 Störung Lüfter PCD21-AN009",
+   "VariableID": 43728,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S28 Störung Lüfter PCD21-AN010",
+   "VariableID": 30834,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S29 Störung Lüfter PCD21-AN011",
+   "VariableID": 38359,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S30 Störung Lüfter PCD21-AN012",
+   "VariableID": 54535,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S31 Störung Lüfter PCD22-AN001",
+   "VariableID": 33027,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S32 Störung Lüfter PCD22-AN002",
+   "VariableID": 55330,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S33 Störung Lüfter PCD22-AN003",
+   "VariableID": 23743,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S34 Störung Lüfter PCD22-AN004",
+   "VariableID": 27982,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S35 Störung Lüfter PCD22-AN005",
+   "VariableID": 53666,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S36 Störung Lüfter PCD22-AN006",
+   "VariableID": 41829,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S37 Störung Lüfter PCD22-AN007",
+   "VariableID": 12397,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S38 Störung Lüfter PCD22-AN008",
+   "VariableID": 29117,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S39 Störung Lüfter PCD22-AN009",
+   "VariableID": 36620,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S40 Störung Lüfter PCD22-AN010",
+   "VariableID": 10604,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S41 Störung Lüfter PCD22-AN011",
+   "VariableID": 50988,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S42 Störung Lüfter PCD22-AN012",
+   "VariableID": 54108,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S43 Störung Kältemaschine PCD54",
+   "VariableID": 30250,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S44 Störung Kältemaschine PCD56",
+   "VariableID": 38712,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S45 Störung Kältemaschine PCD57",
+   "VariableID": 51883,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S52 Motorschutz Pumpe P690 (PCC22-AP001) O.K. _83F2",
+   "VariableID": 13201,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S53 Motorschutz Pumpe P691 (PCC21-AP001) O.K. _85F2",
+   "VariableID": 39957,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S54 Motorschutz Pumpe P693 (PCC11-AP001) O.K. _87F2",
+   "VariableID": 26149,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S55 Störung Pumpe P693 (PCC11-AP001) O.K. _86N1",
+   "VariableID": 45618,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S56 Motorschutz Pumpe P692 (PCC71-AP001) O.K. _89F2",
+   "VariableID": 54425,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S57 Motorschutz Pumpe P694 (PCC72-AP001) O.K. _91F2",
+   "VariableID": 55226,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S70 Motorschutz und Thermokontakt Luftheizgerät W692.1 _119M2",
+   "VariableID": 24885,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S71 Motorschutz und Thermokontakt Luftheizgerät W692.2 _120M2",
+   "VariableID": 43326,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S72 Motorschutz und Thermokontakt Luftheizgerät W692.3 _121M2",
+   "VariableID": 49261,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S73 Motorschutz und Thermokontakt Luftheizgerät W692.4 _122M2",
+   "VariableID": 23466,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S77 Leermeldung Chemiebehälter Korrosionsschutzmittel PDE31 _140CL5",
+   "VariableID": 18668,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S78 Leermeldung Chemiebehälter Biozid PDE31-CL102 _140CL6",
+   "VariableID": 27314,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S79 Tank WRG Pegelsonde PCD21-CP101 _126CP4",
+   "VariableID": 40570,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S80 Tank WRG Temperatur PCD21-CT102 _126CT6",
+   "VariableID": 45751,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S81 Werkzeugkühlung Druck Vorlauf PCB31-CP101 _127CP2",
+   "VariableID": 52550,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S82 Werkzeugkühlung Temperatur Vorlauf PCB31-CT102 _127CT6",
+   "VariableID": 30843,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S83 Werkzeugkühlung Durchflussmesser Vorlauf PCB31-CF103 _128CF2",
+   "VariableID": 39397,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S84 Werkzeugkühlung Temperatur Rücklauf PCR31-CT101 _128CT6",
+   "VariableID": 41661,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S85 Tank Freikühler Temperatur PCD12-CT101 _129CT2",
+   "VariableID": 32959,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S86 Werkzeugkühlung Temperatur Vorlauf PCB31-CT105",
+   "VariableID": 40240,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S87 Werkzeugkühlung Durchflussmesser Vorlauf PCB31-CF106 _130CF2",
+   "VariableID": 11134,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S88 Werkzeugkühlung Temperatur Rücklauf PCR31-CT102 _130CT6",
+   "VariableID": 33498,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S89 Werkzeugkühlung Tank Pegelsonde PCD51-CP101 _131CP4",
+   "VariableID": 49619,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S90 Kältemaschine Kühlwasserregelung PCD56",
+   "VariableID": 29708,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S99 Kältemaschine Kühlwasserregelung PCD54",
+   "VariableID": 15419,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S100 Außentemperaturfühler PCD01-CT101 _170CT6",
+   "VariableID": 41491,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S101 Rücklauf zu kalt Freikühler PCD21",
+   "VariableID": 59355,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S102 Anzahl Frostschutzmeldungen PCD21 überwachen",
+   "VariableID": 15256,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S103 Rücklauf zu kalt Freikühler PCD22",
+   "VariableID": 54703,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S104 Anzahl Frostschutzmeldungen PCD22 überwachen",
+   "VariableID": 58133,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S105 Drucküberwachung Werkzeugkreis Warnung",
+   "VariableID": 32331,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S106 Drucküberwachung Werkzeugkreis Wechsel",
+   "VariableID": 10359,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S107 Füllzeit Wassernachspeisung WK überschritten",
+   "VariableID": 47420,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S108 Übertemperatur Werkzeugkreis",
+   "VariableID": 31421,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S109 Übertemperatur Kondensationskreis",
+   "VariableID": 39910,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S110 WK nicht eingeschaltet, Bitte einschalten.",
+   "VariableID": 13398,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S111 Störung Profibus Teilnehmer 3 PCC31-AP001",
+   "VariableID": 12748,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S112 Störung Profibus Teilnehmer 4 PCC31-AP002",
+   "VariableID": 48484,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S113 Störung Profibus Teilnehmer 5 PCC31-AP003",
+   "VariableID": 41020,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S114 Störung Frequenzumrichter PCC31-AP001",
+   "VariableID": 13161,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S115 Störung Frequenzumrichter PCC31-AP002",
+   "VariableID": 55200,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S116 Störung Frequenzumrichter PCC31-AP003",
+   "VariableID": 10972,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S117 Störung Kontaktwasserzähler Werkzeugkreis",
+   "VariableID": 35846,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S118 Störung Ventil Wassernachspeisung Werkzeugkreis",
+   "VariableID": 22364,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S119 Niveau Tank PCD51 Unten",
+   "VariableID": 54624,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S120 Niveau Tank PCD51 Überlauf",
+   "VariableID": 39406,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S121 Niveau Tank PCD21 Unten",
+   "VariableID": 26118,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S122 Niveau Tank PCD21 Überlauf",
+   "VariableID": 47864,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S123 Niveau Tank PCD31 Unten",
+   "VariableID": 59402,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S124 Niveau Tank PCD31 Überlauf",
+   "VariableID": 29158,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S125 Freikühler Temperatur Rücklauf PCR21-CT101 _132CT2",
+   "VariableID": 59235,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S126 Freikühler Temperatur Rücklauf PCR22-CT101 _132CT6",
+   "VariableID": 54148,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S127 Werkzeugkühlung Tank Pegelsonde PCD31-CP101 _133CP4",
+   "VariableID": 41719,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S128 Störung Grenzwert 46Grad erreicht WK",
+   "VariableID": 47400,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S129 Störung Grenzwert 50Grad erreicht WK",
+   "VariableID": 39228,
+   "ActiveOnFalse": false
+  },
+  {
+   "Name": "Alarm S130 Überwachung Druckluft PCX01_CP101",
+   "VariableID": 58294,
+   "ActiveOnFalse": false
+  }
+ ],
+ "Limits": [
+  {
+   "Name": "Tank Freikühler Temperatur PCD12-CT101 [°C]",
+   "VariableID": 39253,
+   "Min": 0,
+   "Max": 0,
+   "Level": 2
+  },
+  {
+   "Name": "Werkzeugkühlung Tank Pegelsonde PCD51-CP101 [cm]",
+   "VariableID": 21101,
+   "Min": 95,
+   "Max": 167,
+   "Level": 2
+  },
+  {
+   "Name": "Freikühler Temperatur Rücklauf PCR21-CT101 [°C]",
+   "VariableID": 59126,
+   "Min": 0,
+   "Max": 0,
+   "Level": 2
+  },
+  {
+   "Name": "Freikühler Temperatur Rücklauf PCR22-CT101 [°C]",
+   "VariableID": 13837,
+   "Min": 0,
+   "Max": 0,
+   "Level": 2
+  },
+  {
+   "Name": "Werkzeugkühlung Tank Pegelsonde PCD31-CP101 [cm]",
+   "VariableID": 22675,
+   "Min": 95,
+   "Max": 167,
+   "Level": 2
+  }
+ ],
+ "Loops": [
+  {
+   "Name": "Kondensationskühlung Tank PCD12",
+   "ActualID": 39253,
+   "SetpointID": 45722,
+   "Factor": 0.1,
+   "Tolerance": 2.0,
+   "Minutes": 30,
+   "Level": 1
+  },
+  {
+   "Name": "Freikühler PCD21 Rücklauf",
+   "ActualID": 59126,
+   "SetpointID": 35803,
+   "Factor": 0.1,
+   "Tolerance": 2.0,
+   "Minutes": 30,
+   "Level": 1
+  },
+  {
+   "Name": "Freikühler PCD22 Rücklauf",
+   "ActualID": 13837,
+   "SetpointID": 24652,
+   "Factor": 0.1,
+   "Tolerance": 2.0,
+   "Minutes": 30,
+   "Level": 1
+  },
+  {
+   "Name": "Werkzeugkühlung Vorlauf Kreis 1",
+   "ActualID": 37202,
+   "SetpointID": 33535,
+   "Factor": 0.1,
+   "Tolerance": 1.5,
+   "Minutes": 30,
+   "Level": 2
+  },
+  {
+   "Name": "Werkzeugkühlung Vorlauf Kreis 2",
+   "ActualID": 10299,
+   "SetpointID": 33535,
+   "Factor": 0.1,
+   "Tolerance": 1.5,
+   "Minutes": 30,
+   "Level": 2
+  }
+ ],
+ "Actuators": [
+  {
+   "Name": "Druckregler Werkzeugkühlung (FU)",
+   "VariableID": 50022,
+   "Factor": 0.1,
+   "Threshold": 99.5,
+   "Minutes": 30,
+   "Level": 1
+  },
+  {
+   "Name": "Mischer Kondensation PCR12-AA101",
+   "VariableID": 17555,
+   "Factor": 0.1,
+   "Threshold": 99.0,
+   "Minutes": 60,
+   "Level": 1
+  },
+  {
+   "Name": "Mischer Kondensation PCR13-AA101",
+   "VariableID": 29294,
+   "Factor": 0.1,
+   "Threshold": 99.0,
+   "Minutes": 60,
+   "Level": 1
+  }
+ ]
+}

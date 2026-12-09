@@ -1,0 +1,15 @@
+{
+    "id": "{F47CC371-CE7C-4FEB-8110-B63A69CA6C3D}",
+    "name": "KaelteanlageAuswertung",
+    "type": 3,
+    "vendor": "",
+    "aliases": [
+        "Kälteanlage Auswertung",
+        "Kälteanlage ISO 50001"
+    ],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "KAW",
+    "url": ""
+}
