@@ -1,0 +1,453 @@
+<style>
+/*FONT*/
+:root{--bg:#ffffff;--tile:#eef3fa;--head:#eef1f6;--line:#e4e8ef;--txt:#1e2a3b;--mut:#5d6778;
+  --ok:#16a34a;--pruefen:#e8790c;--krit:#e5484d;--info:#2f6fe4;--off:#9aa3b2;--free:#06b6d4;--wrg:#f59e0b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;color:var(--txt)}
+.app{position:relative;height:100%;display:flex;flex-direction:column}
+.tabs{display:flex;gap:4px;justify-content:flex-end;padding:6px 10px 0;flex:none}
+.tab{border:0;background:#eef1f6;color:var(--mut);font:600 11.5px 'Poppins',sans-serif;border-radius:999px;padding:4px 12px;cursor:pointer}
+.tab.on{background:#e3ecfd;color:#2456b8}
+.host{flex:1;min-height:0;overflow:auto;display:block}
+.host[hidden]{display:none}
+/* Detailfenster */
+.ovl{position:absolute;inset:0;background:rgba(30,42,59,.28);display:flex;align-items:flex-start;justify-content:center;z-index:10;padding:14px;overflow:auto}
+.ovl[hidden]{display:none}
+.pn{background:#fff;border-radius:16px;width:min(1100px,100%);box-shadow:0 12px 40px rgba(30,42,59,.25);padding:16px 18px 18px;container-type:inline-size}
+.ph{display:flex;align-items:flex-start;gap:10px}
+.ph .tt{flex:1;min-width:0}
+.dt{font-size:18px;font-weight:700;letter-spacing:-.2px}
+.ds{font-size:12px;color:var(--mut);margin-top:2px}
+.dx,.di{border:0;background:#eef1f6;border-radius:50%;width:30px;height:30px;font-size:18px;line-height:30px;cursor:pointer;color:var(--mut);flex:none;padding:0}
+.di{font:italic 700 15px/30px Georgia,serif}
+.di.on{background:#e3ecfd;color:#2456b8}
+.dr{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+.rb{border:0;background:#eef1f6;color:var(--mut);font:600 12px 'Poppins',sans-serif;border-radius:999px;padding:5px 12px;cursor:pointer}
+.rb.on{background:#2f6fe4;color:#fff}
+.ib{background:#f3f7fe;border:1px solid #dbe6fb;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.55;margin-top:10px;color:#2b3a52}
+.ib b{color:var(--txt)}
+.ib[hidden]{display:none}
+.note{font-size:11.5px;color:#9a5b00;background:#fdf6e3;border-radius:10px;padding:7px 12px;margin-top:10px}
+.err{font-size:12.5px;color:#c0262c;background:#fde4e4;border-radius:10px;padding:10px 12px;margin-top:10px}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.kc{background:var(--tile);border-radius:10px;padding:8px 12px;min-width:0}
+.kc .l{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kc .v{font-size:15px;font-weight:700;margin-top:1px}
+.kc.ok .v{color:var(--ok)} .kc.krit .v{color:var(--krit)}
+.cp{border:1px solid var(--line);border-radius:12px;padding:10px 12px 6px;margin-top:12px;position:relative}
+.cph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-bottom:4px}
+.cpt{font-size:13px;font-weight:600;flex:1 1 auto}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--mut)}
+.lg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.lg i.dash{background-image:linear-gradient(90deg,#fff 40%,transparent 40%);background-size:5px 3px}
+.ch{width:100%;display:block;touch-action:pan-y}
+.ch text{font-size:10px;fill:var(--mut);font-family:inherit}
+.ch .gl{stroke:#edf0f5} .ch .ax{stroke:#d5dbe4}
+.tip{position:absolute;pointer-events:none;background:#1e2a3b;color:#fff;border-radius:8px;padding:6px 9px;font-size:11px;line-height:1.5;white-space:nowrap;z-index:2;display:none}
+.tip b{font-weight:600}
+.tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.ld{padding:40px 0;text-align:center;color:var(--mut);font-size:13px}
+.tb{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+.tb th{background:var(--head);text-align:left;padding:7px 9px;font-weight:600;font-size:11.5px}
+.tb td{padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+.tb td.lv1{color:#2456b8;font-weight:600} .tb td.lv2{color:#9a5b00;font-weight:600} .tb td.lv3{color:#c0262c;font-weight:600}
+.tbw{max-height:420px;overflow:auto;border-radius:10px}
+.act{margin-top:10px;font-size:12px}
+.act div{padding:5px 0;border-bottom:1px solid var(--line)}
+/* Info-Popover */
+.pop{position:absolute;z-index:20;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(30,42,59,.25);padding:12px 14px;font-size:12.5px;line-height:1.55;max-width:min(360px,calc(100% - 20px));color:#2b3a52}
+.pop[hidden]{display:none}
+.pop .pt{font-weight:700;font-size:13px;margin-bottom:4px;color:var(--txt);padding-right:22px}
+.pop .pc{position:absolute;right:8px;top:6px;border:0;background:none;font-size:17px;color:var(--mut);cursor:pointer}
+@container (max-width:560px){
+  .pn{padding:12px}
+  .dt{font-size:15px}
+  .kp{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kc .v{font-size:13.5px}
+  .tb{font-size:11px}
+}
+@media (max-width:560px){.ovl{padding:0}.pn{border-radius:0;min-height:100%}}
+</style>
+<div class="app" id="app">
+  <div class="tabs" id="tabs" hidden>
+    <button class="tab" data-v="ov">Übersicht</button>
+    <button class="tab" data-v="sc">Schema</button>
+  </div>
+  <div class="host" id="h-ov"></div>
+  <div class="host" id="h-sc" hidden></div>
+  <div class="ovl" id="ovl" hidden>
+    <div class="pn" role="dialog" aria-modal="true">
+      <div class="ph">
+        <div class="tt"><div class="dt" id="dt"></div><div class="ds" id="ds"></div></div>
+        <button class="di" id="di" title="Erklärung">i</button>
+        <button class="dx" id="dx" title="Schließen">×</button>
+      </div>
+      <div class="ib" id="dib" hidden></div>
+      <div class="dr" id="dr"></div>
+      <div id="db"></div>
+    </div>
+  </div>
+  <div class="pop" id="pop" hidden><button class="pc" id="pc">×</button><div class="pt" id="ptt"></div><div id="ptx"></div></div>
+</div>
+<script>
+(function () {
+  var INIT = "__INIT__";
+  var RANGES = {'24h': '24 h', '7d': '7 Tage', '30d': '30 Tage', '12m': '12 Monate'};
+
+  // Erklärungen in einfachen Worten (Info-Buttons und Detailfenster)
+  var INFO = {
+    overview: ['Übersicht Kältezentrale', 'Hier sehen Sie auf einen Blick, wie viel Kälte die Anlage gerade liefert und wie viel Strom sie dafür braucht. Alles mit einem kleinen Diagramm-Symbol oder einer Zeile in einer Tabelle können Sie antippen: Dann öffnet sich ein Fenster mit Verlauf (24 h bis 12 Monate) und weiteren Werten.'],
+    eer_gen: ['EER Erzeugung', 'Die <b>EER</b> (Energy Efficiency Ratio) sagt, wie viel Kälte aus 1 kWh Strom entsteht. <b>4,5</b> heißt: aus 1 kWh Strom werden 4,5 kWh Kälte. Bei der <b>EER Erzeugung</b> zählt nur der Strom der Kältemaschinen (Janitza-Messung). Je höher, desto besser. Die Ampel (OK / Prüfen / Kritisch) richtet sich nach den Grenzwerten in der Instanz. „Ø 15 min“ glättet kurze Schwankungen.'],
+    eer_sys: ['System-EER', 'Wie die EER Erzeugung, aber mit dem Strom für <b>Pumpen und Steuerung</b> (EMU-Zähler). Sie zeigt also die Effizienz der ganzen Kältezentrale und ist immer kleiner als die EER Erzeugung. Laufen die Freikühler, steigt sie: Dann entsteht Kälte fast ohne Kältemaschinen. Kann kein Wert berechnet werden, steht darunter der Grund.'],
+    cooling: ['Kälteleistung', 'So viel Wärme nimmt das Kühlwasser gerade aus der Werkzeugkühlung auf, also so viel Kälte liefert die Anlage (in kW). Gemessen wird in jedem Kreis aus <b>Durchfluss × Temperaturunterschied</b> zwischen Vor- und Rücklauf. Der Balken zeigt, wie sich die Last auf Kreis 1 (links) und Kreis 2 (rechts) verteilt.'],
+    chillers: ['Kältemaschinen', 'Punkt <b style="color:#16a34a">grün</b> = läuft, grau = aus, <b style="color:#e8790c">orange</b> = gesperrt, <b style="color:#e5484d">rot</b> = Störung. Blau steht der Name, „SW“ ist der Sollwert der Vorlauftemperatur, rechts die aktuelle elektrische Leistung. Antippen zeigt Leistung, Temperaturen, Stromverbrauch, Laufzeit und Starts.'],
+    aux: ['Pumpen & Freikühler', 'Welche Pumpen laufen (grüner Punkt) und wie viele Lüfter der Freikühler drehen. Freikühler kühlen das Wasser mit kalter Außenluft. Je mehr Lüfter laufen, desto weniger müssen die Kältemaschinen arbeiten. „RL“ ist die Rücklauftemperatur des Freikühlers, „SW“ der Sollwert. Pumpe oder Lüfter antippen zeigt, wann sie gelaufen sind.'],
+    messages: ['Meldungen', '<b style="color:#2456b8">Hinweis</b> = zur Information, <b style="color:#9a5b00">Warnung</b> = bitte prüfen, <b style="color:#c0262c">Störung</b> = sofort handeln. Hinweise und Warnungen erscheinen erst nach der eingestellten Verzögerung, damit kurze Schwankungen keinen Alarm auslösen. Der <b>Meldungsverlauf</b> zeigt, wann eine Meldung kam, wann sie ging und wie lange sie anstand.'],
+    enpi: ['Energiekennzahlen', 'Die EER für verschiedene Zeiträume. Zeile antippen öffnet den passenden Verlauf. <b>Anteil Pumpen</b> = wie viel Prozent des gesamten Stroms auf Pumpen und Steuerung entfallen. Ein hoher Anteil ist bei Freikühlung normal, weil die Kältemaschinen dann kaum Strom brauchen.'],
+    iso: ['ISO 50001 – Energieleistung', 'Kennzahlen für das Energiemanagement. <b>kWh/MWh</b> = wie viel Strom für 1 MWh Kälte nötig war (je kleiner, desto besser). Die <b>Baseline</b> ist der aus Juni bis November 2026 gelernte „normale“ Verbrauch. Sie berücksichtigt die Kältemenge und die Außentemperatur (Kühlgradtage). Eine negative Abweichung heißt: besser als erwartet. <b>CUSUM</b> summiert die Abweichungen auf, eine fallende Kurve bedeutet Einsparung.'],
+    loops: ['Regelkreise', 'Ein Regelkreis versucht, einen Istwert (z. B. Vorlauftemperatur) auf dem Sollwert zu halten. <b>Abw.</b> ist der Unterschied: grün = innerhalb der Toleranz, orange = außerhalb. Darunter die <b>Stellglieder</b>: wie weit Frequenzumrichter oder Mischer gerade aufgesteuert sind. Dauerhaft 100 % heißt: am Anschlag, die Regelung hat keine Reserve mehr.'],
+    schema: ['Anlagenschema', 'Der Weg der Kälte: Die Kältemaschinen (links) und die Freikühler (oben) kühlen das Wasser in den Tanks. Pumpen mit Frequenzumrichter drücken es zur Werkzeugkühlung (unten). <b>Gestrichelte, bewegte Leitungen</b> = Wasser fließt. Farben siehe Legende. Jedes Bauteil lässt sich antippen und zeigt dann seinen Verlauf.'],
+    z_chillers: ['Kältemaschinen', 'Erzeugen Kälte mit einem Kältekreislauf (wie ein Kühlschrank). Die warme Seite (rot) gibt die Wärme an den Kondensationstank ab, die kalte Seite (blau) kühlt das Wasser der Werkzeugkühlung. Karte antippen: Leistung, Sollwert, Stromverbrauch, Laufzeit, Starts.'],
+    z_free: ['Freikühler & Dachlüfter', 'Freikühler sind große Wärmetauscher auf dem Dach. Ist es draußen kühl genug, kühlen ihre Lüfter das Wasser nur mit Außenluft. Das spart viel Strom gegenüber den Kältemaschinen. Unter der <b>Frostgrenze</b> (gestrichelte Linie) wird auf Frostschutz geachtet. Antippen: Lüfter, Rücklauf, Außentemperatur.'],
+    z_kond: ['Kondensation / Freikühlung', 'In diesem Tank sammelt sich die Abwärme der Kältemaschinen. Die Mischer und Pumpen geben sie an die Freikühler ab. Ist es zu kalt, hält die Defizitbeheizung die Temperatur, damit die Kältemaschinen sicher laufen. Antippen: Temperatur gegen Sollwert.'],
+    z_wk: ['Werkzeugkühlung', 'Aus den beiden Tanks saugen die Pumpen das kalte Wasser an (Saugsammler) und drücken es zu den Verbrauchern (Drucksammler). Die <b>Frequenzumrichter (FU)</b> regeln die Drehzahl so, dass der Druck auf dem Sollwert bleibt. Antippen: Druck, Stellwert, Pumpenlaufzeiten.'],
+    z_wrg: ['Wärmerückgewinnung', 'Abwärme wird hier nicht weggekühlt, sondern zum Heizen genutzt, z. B. über die Luftheizgeräte in der Halle. Antippen: Füllstände und Temperaturen der Tanks.'],
+    z_cons: ['Verbraucher Werkzeugkühlung', 'Die beiden Kühlkreise zu den Maschinen. <b>Vorlauf</b> = kaltes Wasser hin, <b>Rücklauf</b> = erwärmtes Wasser zurück. Die <b>Spreizung</b> (Unterschied) mal Durchfluss ergibt die Kälteleistung. Kreis antippen: Temperaturen, Leistung, Durchfluss.'],
+    z_legend: ['Legende', 'Die Farben der Leitungen zeigen, welches Wasser darin fließt. Die Punkte zeigen den Zustand der Aggregate. Bewegte, gestrichelte Leitungen bedeuten: In diesem Strang laufen gerade Pumpen.'],
+    fu: ['Frequenzumrichter (FU)', 'Ein FU regelt die Drehzahl einer Pumpe. Alle Pumpen der Werkzeugkühlung bekommen den gleichen Stellwert vom Druckregler. <b>100 %</b> = volle Drehzahl. Steht er lange am Anschlag, reicht die Pumpenleistung für den gewünschten Druck nicht mehr aus.'],
+    d_chiller: ['So lesen Sie die Kältemaschinen-Details', 'Der Balken <b>Betriebszustand</b> zeigt, wann die Maschine lief (grün), gesperrt (orange) oder gestört (rot) war. Darunter die elektrische Leistung und die Temperaturen: Die gestrichelte Linie ist der Sollwert, die Vorlaufkurven sollten nahe daran liegen. <b>Stromverbrauch</b> als Balken je Stunde, Tag oder Monat. Viele kurze Laufphasen (Takten) verschleißen die Maschine.'],
+    d_pump: ['So lesen Sie die Pumpen-Details', 'Der Balken zeigt, wann die Pumpe lief (grün), gesperrt (orange) oder gestört (rot) war. Die Einschaltdauer ist der Anteil der Zeit, in der sie lief. Betriebsstunden und Starts helfen bei der Wartungsplanung.'],
+    d_fan: ['So lesen Sie die Lüfter-Details', 'Der Balken zeigt, wann der Lüfter lief. Bei Freikühlung laufen mehr Lüfter, je wärmer das Wasser und je kälter die Außenluft ist.'],
+    d_agg: ['So lesen Sie die Details', 'Der Balken zeigt, wann das Aggregat lief (grün), gesperrt (orange) oder gestört (rot) war.'],
+    d_cooling: ['So lesen Sie die Kälteleistung', 'Oben die gelieferte Kälte gesamt und je Kreis. Der Durchfluss zeigt, wie viel Wasser umgewälzt wird. Die Spreizung (ΔT) ist der Temperaturunterschied zwischen Vor- und Rücklauf. Kleine Spreizung bei hohem Durchfluss heißt: Pumpen fördern viel Wasser für wenig Kälte. Das kostet unnötig Pumpenstrom.'],
+    d_eer: ['So lesen Sie die EER', 'Grün ist die EER Erzeugung (nur Kältemaschinen), orange die System-EER (mit Pumpen). Höher ist besser. Die gestrichelte Linie ist Ihr Zielwert. Im Diagramm „Leistung“ sehen Sie, woher Änderungen kommen: weniger Kälte bei gleichem Strom senkt die EER. Bei 30 Tagen und 12 Monaten werden Tages- bzw. Monatswerte gezeigt.'],
+    d_iso: ['So lesen Sie die ISO-50001-Auswertung', 'Die Balken zeigen Strom (aufgeteilt in Kältemaschinen sowie Pumpen + Steuerung) und Kälte je Tag oder Monat. <b>kWh/MWh</b>: rot ist der Ist-Wert, grau gestrichelt der laut Baseline erwartete Wert. Liegt Rot darunter, war die Anlage effizienter als normal. <b>CUSUM</b> summiert Mehr- und Minderverbrauch auf: Fällt die Kurve, wird gespart, steigt sie, wird mehr verbraucht als erwartet.'],
+    d_emu: ['So lesen Sie Pumpen + Steuerung', 'Der EMU-Zähler misst den Strom aller Pumpen und der Steuerung. Steigt die Leistung, ohne dass mehr Pumpen laufen, lohnt ein Blick auf Filter, Ventile oder Drücke. <b>cos φ</b> nahe 1 ist gut. <b>Unsymmetrie</b> zeigt ungleich belastete Phasen; dauerhaft über 2 % prüfen lassen.'],
+    d_freecool: ['So lesen Sie die Freikühler', 'Oben die Zahl der laufenden Lüfter je Freikühler. In der Mitte die Rücklauftemperatur mit Sollwert (gestrichelt). Unten die Außentemperatur. Je kälter es draußen ist, desto mehr Kälte liefern die Freikühler „gratis“. Liegt die Außentemperatur unter der grauen Linie (Basis Kühlgradtage), zählt der Tag nicht als Kühltag.'],
+    d_loop: ['So lesen Sie den Regelkreis', 'Blau ist der Istwert, orange gestrichelt der Sollwert. Darunter die Abweichung: Sie sollte meist zwischen den orangen Toleranzlinien bleiben. „Außerhalb Toleranz“ gibt an, wie oft das nicht der Fall war. Dauerhafte Abweichung in eine Richtung deutet auf zu wenig Leistung oder eine falsche Einstellung hin.'],
+    d_act: ['So lesen Sie das Stellglied', 'Der Verlauf zeigt, wie weit Umrichter oder Mischer aufgesteuert waren. Die orange Linie ist die Anschlagschwelle. „Zeit am Anschlag“ ist der Anteil der Zeit darüber. Ist er hoch, fehlt Regelreserve.'],
+    d_pressure: ['So lesen Sie Druck und Pumpen', 'Der Druckregler stellt alle Frequenzumrichter gemeinsam so ein, dass der Druck der Werkzeugkühlung (grün) auf dem Sollwert (orange gestrichelt) bleibt. Darunter der Stellwert in Prozent und die Laufzeiten der einzelnen Pumpen.'],
+    d_circuit: ['So lesen Sie den Kühlkreis', 'Blau ist der Vorlauf, rot der Rücklauf, orange gestrichelt der Sollwert für den Vorlauf. Der Abstand zwischen Rot und Blau (Spreizung) mal Durchfluss ergibt die Kälteleistung in der Mitte.'],
+    d_tanks: ['So lesen Sie die Tanks', 'Die Füllstände in cm. In der Übersicht sind die Grenzwerte (min–max) angegeben. Sinkt ein Tank langsam ab, kann irgendwo Wasser verloren gehen. Darunter die Temperaturen der Tanks.'],
+    d_messages: ['So lesen Sie den Meldungsverlauf', 'Jede Zeile ist ein Ereignis: <b>kommt</b> = Meldung ist aufgetreten, <b>geht</b> = sie ist wieder weg, mit Dauer. Oben stehen die Meldungen, die gerade aktiv sind. Häufig wiederkehrende Meldungen sind ein Hinweis auf ein Problem, das sich lohnt anzusehen.']
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var hosts = {ov: $('h-ov'), sc: $('h-sc')};
+  var roots = {};
+  var ADD = '<style>.dbtn,.ibtn,.hb,.hint{display:inline-flex!important}g.ibtn{display:inline!important}' +
+    '[data-d],[data-i]{cursor:pointer}' +
+    '.st[data-d]:hover,.tile[data-d]:hover,.chip[data-d]:hover{box-shadow:0 0 0 2px #2f6fe455}' +
+    '.ac[data-d]:hover{background:#f2f6fd;border-radius:6px}tr[data-d]:hover td{background:#f2f6fd}' +
+    'h2[data-d]:hover,.axh[data-d]:hover{color:#2456b8}.hb:hover{background:#d3e1fb}' +
+    'svg g.hit:hover rect.card,svg g.hit:hover rect.tank{stroke:#2f6fe4;stroke-width:2}' +
+    'svg rect.zone[data-d]:hover{stroke:#9db8ef}svg [data-d].pmp:hover circle,svg g.fan[data-d]:hover .fb{stroke-width:3}' +
+    'g.ibtn:hover circle{fill:#e3ecfd}span.ibtn:hover{background:#e3ecfd;color:#2456b8}</style>';
+
+  ['ov', 'sc'].forEach(function (k) {
+    roots[k] = hosts[k].attachShadow({mode: 'open'});
+    roots[k].addEventListener('click', onClick);
+  });
+  function render(k, html) { if (typeof html === 'string' && html !== '') { roots[k].innerHTML = ADD + html; } }
+  render('ov', INIT.ov);
+  render('sc', INIT.sc);
+
+  var view = INIT.view === 2 ? 'sc' : 'ov';
+  if (INIT.view === 0) {
+    $('tabs').hidden = false;
+    try { var sv = localStorage.getItem('kaw.view'); if (sv === 'ov' || sv === 'sc') { view = sv; } } catch (e) {}
+  }
+  function show(v) {
+    view = v;
+    hosts.ov.hidden = v !== 'ov';
+    hosts.sc.hidden = v !== 'sc';
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+    try { localStorage.setItem('kaw.view', v); } catch (e) {}
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-v')); }); });
+  show(view);
+
+  // ---------- Klicks ----------
+  function onClick(ev) {
+    var i = ev.target.closest('[data-i]');
+    if (i) { ev.stopPropagation(); showInfo(i.getAttribute('data-i'), i); return; }
+    var d = ev.target.closest('[data-d]');
+    if (d && d.getAttribute('data-d')) { var p = d.getAttribute('data-d').split('@'); openDetail(p[0], p[1] || ''); }
+  }
+
+  // ---------- Info-Popover ----------
+  function showInfo(key, el) {
+    var t = INFO[key];
+    if (!t) { return; }
+    $('ptt').textContent = t[0];
+    $('ptx').innerHTML = t[1];
+    var pop = $('pop');
+    pop.hidden = false;
+    var app = $('app').getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var w = pop.offsetWidth, h = pop.offsetHeight;
+    var x = Math.min(Math.max(10, r.left - app.left - 20), app.width - w - 10);
+    var y = r.bottom - app.top + 8;
+    if (y + h > app.height - 10) { y = Math.max(10, r.top - app.top - h - 8); }
+    pop.style.left = x + 'px';
+    pop.style.top = y + 'px';
+  }
+  $('pc').addEventListener('click', function () { $('pop').hidden = true; });
+  document.addEventListener('click', function (e) { if (!e.target.closest('#pop') && !e.composedPath().some(function (n) { return n.getAttribute && n.getAttribute('data-i'); })) { $('pop').hidden = true; } });
+
+  // ---------- Detailfenster ----------
+  var cur = null, reqId = '', timer = null, last = null;
+  function openDetail(key, range) {
+    cur = {k: key, r: range};
+    $('pop').hidden = true;
+    $('ovl').hidden = false;
+    $('dt').textContent = 'Details';
+    $('ds').textContent = '';
+    $('dib').hidden = true;
+    $('di').classList.remove('on');
+    $('dr').innerHTML = '';
+    $('db').innerHTML = '<div class="ld">Lade Verlauf aus dem Archiv …</div>';
+    request();
+  }
+  function request() {
+    reqId = Math.random().toString(36).slice(2);
+    clearTimeout(timer);
+    timer = setTimeout(function () { $('db').innerHTML = '<div class="err">Keine Antwort von Symcon. Bitte erneut versuchen.</div>'; }, 20000);
+    if (typeof requestAction === 'function') {
+      requestAction('Detail', JSON.stringify({k: cur.k, r: cur.r, id: reqId}));
+    } else {
+      $('db').innerHTML = '<div class="err">Detailansichten sind nur in der Kachel-Visualisierung verfügbar.</div>';
+    }
+  }
+  function close() { $('ovl').hidden = true; cur = null; last = null; }
+  $('dx').addEventListener('click', close);
+  $('ovl').addEventListener('click', function (e) { if (e.target === $('ovl')) { close(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); $('pop').hidden = true; } });
+  $('di').addEventListener('click', function () { var b = $('dib'); b.hidden = !b.hidden; $('di').classList.toggle('on', !b.hidden); });
+
+  window.handleMessage = function (data) {
+    var m = data;
+    if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
+    if (!m || typeof m !== 'object') { return; }
+    if (m.t === 'v') { if (m.ov) { render('ov', m.ov); } if (m.sc) { render('sc', m.sc); } return; }
+    if (m.t === 'd' && cur && m.id === reqId) { clearTimeout(timer); last = m; cur.r = m.r || cur.r; drawDetail(m); }
+  };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+
+  function drawDetail(m) {
+    $('dt').textContent = m.title || 'Details';
+    $('ds').textContent = m.sub || '';
+    var ik = m.ik || ('d_' + String(m.k || '').split(':')[0]);
+    var inf = INFO[ik];
+    $('di').style.display = inf ? '' : 'none';
+    if (inf) { $('dib').innerHTML = '<b>' + inf[0] + '</b><br>' + inf[1]; }
+    var dr = '';
+    (m.ranges || []).forEach(function (r) { dr += '<button class="rb' + (r === m.r ? ' on' : '') + '" data-r="' + r + '">' + RANGES[r] + '</button>'; });
+    $('dr').innerHTML = dr;
+    Array.prototype.forEach.call($('dr').querySelectorAll('.rb'), function (b) {
+      b.addEventListener('click', function () { cur.r = b.getAttribute('data-r'); $('db').innerHTML = '<div class="ld">Lade Verlauf aus dem Archiv …</div>'; request(); });
+    });
+    var h = '';
+    if (m.err) { h += '<div class="err">' + esc(m.err) + '</div>'; }
+    if (m.stats && m.stats.length) {
+      h += '<div class="kp">';
+      m.stats.forEach(function (s) { h += '<div class="kc ' + (s[2] || '') + '"><div class="l" title="' + esc(s[0]) + '">' + esc(s[0]) + '</div><div class="v">' + esc(s[1]) + '</div></div>'; });
+      h += '</div>';
+    }
+    if (m.note) { h += '<div class="note">' + esc(m.note) + '</div>'; }
+    if (m.active && m.active.length) {
+      h += '<div class="act"><b>Aktiv</b>';
+      m.active.forEach(function (a) { h += '<div>' + esc(a[0]) + ': ' + esc(a[1]) + ' <span style="color:#5d6778">(' + esc(a[2]) + ')</span></div>'; });
+      h += '</div>';
+    }
+    (m.panels || []).forEach(function (p, i) {
+      var lg = '';
+      if (p.k !== 'state') {
+        p.s.forEach(function (s) { lg += '<span><i class="' + (s.dash ? 'dash' : '') + '" style="background-color:' + s.c + '"></i>' + esc(s.n) + '</span>'; });
+      }
+      h += '<div class="cp"><div class="cph"><span class="cpt">' + esc(p.title) + (p.u ? ' <span style="color:#5d6778;font-weight:400">(' + esc(p.u) + ')</span>' : '') + '</span><span class="lg">' + lg + '</span></div><div id="cv' + i + '"></div><div class="tip" id="tp' + i + '"></div></div>';
+    });
+    if (m.table) {
+      if (!m.table.rows.length) { h += '<div class="ld">Noch keine Einträge – der Verlauf wird ab jetzt aufgezeichnet.</div>'; }
+      else {
+        h += '<div class="tbw"><table class="tb"><tr>' + m.table.head.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr>';
+        m.table.rows.forEach(function (r) { h += '<tr><td style="white-space:nowrap">' + esc(r[0]) + '</td><td class="lv' + r[5] + '">' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td><td style="white-space:nowrap">' + esc(r[4]) + '</td></tr>'; });
+        h += '</table></div>';
+      }
+    }
+    if (!(m.panels || []).length && !m.table && !m.err) { h += '<div class="ld">Für diesen Zeitraum liegen keine Archivdaten vor.</div>'; }
+    $('db').innerHTML = h;
+    (m.panels || []).forEach(function (p, i) { drawChart($('cv' + i), $('tp' + i), p, m.from, m.to, m.r); });
+  }
+
+  var rz = null;
+  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (last && !$('ovl').hidden) { drawDetail(last); } }, 200); });
+
+  // ---------- Diagramme ----------
+  var MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function num(v, dg) { return v == null || isNaN(v) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: dg, maximumFractionDigits: dg}); }
+  function xl(t, r) {
+    var d = new Date(t * 1000);
+    if (r === '24h') { return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+    if (r === '12m') { return MON[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2); }
+    return p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.';
+  }
+  function tl(t, r, bar) {
+    var d = new Date(t * 1000);
+    if (r === '12m' && bar) { return MON[d.getMonth()] + ' ' + d.getFullYear(); }
+    if (r === '12m' || (bar && r !== '24h')) { return p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.' + d.getFullYear(); }
+    return p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '. ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  function xticks(from, to, r) {
+    var out = [], d = new Date(from * 1000);
+    if (r === '24h') { d.setMinutes(0, 0, 0); d.setHours(Math.ceil((d.getHours() + 1) / 3) * 3); while (d / 1000 <= to) { out.push(d / 1000); d.setHours(d.getHours() + 3); } }
+    else if (r === '7d' || r === '30d') { d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); var st = r === '7d' ? 1 : 5; while (d / 1000 <= to) { out.push(d / 1000); d.setDate(d.getDate() + st); } }
+    else { d.setHours(0, 0, 0, 0); d.setDate(1); d.setMonth(d.getMonth() + 1); while (d / 1000 <= to) { out.push(d / 1000); d.setMonth(d.getMonth() + 2); } }
+    return out;
+  }
+  function nice(lo, hi, n) {
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    var step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+    var a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, t = [];
+    for (var v = a; v <= b + step / 2; v += step) { t.push(Math.round(v / step) * step); }
+    return {lo: a, hi: b, t: t, step: step};
+  }
+  var STATE_COL = {1: '#16a34a', 2: '#e5484d', 3: '#e8790c'};
+  var STATE_TXT = {0: 'aus', 1: 'in Betrieb', 2: 'Störung', 3: 'gesperrt'};
+
+  function drawChart(box, tip, p, from, to, r) {
+    var W = Math.max(280, box.clientWidth || 600);
+    var narrow = W < 480;
+    var state = p.k === 'state';
+    var H = state ? 46 : (narrow ? 150 : 180);
+    var L = state ? 6 : 46, R = 10, T = 8, B = 20;
+    var iw = W - L - R, ih = H - T - B;
+    var X = function (t) { return L + (t - from) / (to - from) * iw; };
+    var svg = '<svg class="ch" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">';
+    var ticks = xticks(from, to, r);
+    var every = Math.max(1, Math.ceil(ticks.length * 52 / iw));
+    ticks.forEach(function (t, k) {
+      var x = X(t);
+      svg += '<line class="gl" x1="' + x + '" x2="' + x + '" y1="' + T + '" y2="' + (T + ih) + '"/>';
+      if (k % every === 0) { svg += '<text x="' + x + '" y="' + (H - 5) + '" text-anchor="middle">' + xl(t, r) + '</text>'; }
+    });
+    var Y = null, dg = p.dg == null ? 1 : p.dg;
+    if (state) {
+      svg += '<rect x="' + L + '" y="' + T + '" width="' + iw + '" height="' + ih + '" rx="5" fill="#eef1f6"/>';
+      p.s.forEach(function (s) {
+        for (var k = 0; k < s.d.length - 1; k++) {
+          var v = s.d[k][1];
+          if (STATE_COL[v]) {
+            var x1 = X(Math.max(from, s.d[k][0])), x2 = X(Math.min(to, s.d[k + 1][0]));
+            if (x2 > x1) { svg += '<rect x="' + x1 + '" y="' + T + '" width="' + Math.max(1, x2 - x1) + '" height="' + ih + '" fill="' + STATE_COL[v] + '" opacity=".85"/>'; }
+          }
+        }
+      });
+    } else {
+      var lo = Infinity, hi = -Infinity;
+      p.s.forEach(function (s) { s.d.forEach(function (q) { if (q[1] != null) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); } }); });
+      if (p.stack) {
+        var sums = {};
+        p.s.forEach(function (s) { s.d.forEach(function (q) { sums[q[0]] = (sums[q[0]] || 0) + (q[1] || 0); }); });
+        for (var kk in sums) { hi = Math.max(hi, sums[kk]); }
+      }
+      (p.ref || []).forEach(function (f) { lo = Math.min(lo, f.v); hi = Math.max(hi, f.v); });
+      if (lo === Infinity) { lo = 0; hi = 1; }
+      if (p.y0 || p.k === 'bar') { lo = Math.min(0, lo); }
+      if (p.ymax != null) { hi = Math.max(hi, p.ymax); }
+      var pad = (hi - lo) * 0.06;
+      var n = nice(p.y0 || p.k === 'bar' ? lo : lo - pad, hi + pad, narrow ? 4 : 5);
+      Y = function (v) { return T + ih - (v - n.lo) / (n.hi - n.lo) * ih; };
+      var ydg = n.step < 0.1 ? 2 : n.step < 1 ? 1 : 0;
+      n.t.forEach(function (v) {
+        var y = Y(v);
+        svg += '<line class="gl" x1="' + L + '" x2="' + (L + iw) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + num(v, ydg) + '</text>';
+      });
+      (p.ref || []).forEach(function (f) {
+        var y = Y(f.v);
+        svg += '<line x1="' + L + '" x2="' + (L + iw) + '" y1="' + y + '" y2="' + y + '" stroke="' + f.c + '" stroke-dasharray="5 4" stroke-width="1.3"/>';
+        if (f.n) { svg += '<text x="' + (L + iw - 4) + '" y="' + (y - 4) + '" text-anchor="end" style="fill:' + f.c + '">' + esc(f.n) + '</text>'; }
+      });
+      if (p.k === 'bar') {
+        var bw = Math.max(1, p.w / (to - from) * iw * 0.78);
+        var ns = p.stack ? 1 : p.s.length, base = {};
+        p.s.forEach(function (s, si) {
+          s.d.forEach(function (q) {
+            if (q[1] == null) { return; }
+            var cx = X(q[0] + p.w / 2);
+            if (cx < L || cx > L + iw + 1) { return; }
+            var w = bw / ns, x = cx - bw / 2 + (p.stack ? 0 : si * w);
+            var b0 = p.stack ? (base[q[0]] || 0) : 0, b1 = b0 + q[1];
+            if (p.stack) { base[q[0]] = b1; }
+            var y1 = Y(Math.max(b0, b1)), y2 = Y(Math.min(b0, b1));
+            svg += '<rect x="' + x + '" y="' + y1 + '" width="' + Math.max(1, w - (ns > 1 ? 1 : 0)) + '" height="' + Math.max(0.5, y2 - y1) + '" rx="' + Math.min(3, w / 3) + '" fill="' + s.c + '"/>';
+          });
+        });
+      } else {
+        p.s.forEach(function (s) {
+          var path = '', prev = null, gap = gapOf(s.d);
+          s.d.forEach(function (q) {
+            if (q[1] == null) { prev = null; return; }
+            var x = X(q[0]), y = Y(q[1]);
+            path += (prev === null || q[0] - prev > gap ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+            prev = q[0];
+          });
+          svg += '<path d="' + path + '" fill="none" stroke="' + s.c + '" stroke-width="' + (s.dash ? 1.6 : 2) + '"' + (s.dash ? ' stroke-dasharray="6 4"' : '') + ' stroke-linejoin="round" stroke-linecap="round"/>';
+        });
+      }
+      svg += '<line class="ax" x1="' + L + '" x2="' + (L + iw) + '" y1="' + (T + ih) + '" y2="' + (T + ih) + '"/>';
+    }
+    svg += '<line id="cx" x1="0" x2="0" y1="' + T + '" y2="' + (T + ih) + '" stroke="#1e2a3b" stroke-width="1" opacity="0"/>';
+    svg += '<rect x="' + L + '" y="0" width="' + iw + '" height="' + H + '" fill="transparent" class="hv"/></svg>';
+    box.innerHTML = svg;
+    var el = box.querySelector('svg'), cx = el.querySelector('#cx');
+    function move(ev) {
+      var rc = el.getBoundingClientRect();
+      var px = (ev.clientX - rc.left) * W / rc.width;
+      var t = from + (px - L) / iw * (to - from);
+      if (px < L || px > L + iw) { hide(); return; }
+      var rows = '', tt = null;
+      p.s.forEach(function (s) {
+        var q = state ? at(s.d, t) : (p.k === 'bar' ? barAt(s.d, t, p.w) : nearest(s.d, t));
+        if (!q) { return; }
+        tt = tt === null ? (state ? t : q[0]) : tt;
+        var val = state ? STATE_TXT[q[1]] : num(q[1], dg) + (p.u ? ' ' + p.u : '');
+        rows += '<div><i style="background:' + (state ? (STATE_COL[q[1]] || '#9aa3b2') : s.c) + '"></i>' + esc(state ? '' : s.n + ': ') + '<b>' + esc(val) + '</b></div>';
+      });
+      if (!rows) { hide(); return; }
+      var xx = state || p.k === 'bar' ? px : X(tt);
+      cx.setAttribute('x1', xx); cx.setAttribute('x2', xx); cx.setAttribute('opacity', '.35');
+      tip.innerHTML = '<div style="opacity:.75">' + tl(tt, r, p.k === 'bar') + '</div>' + rows;
+      tip.style.display = 'block';
+      var bx = box.getBoundingClientRect(), pr = box.parentNode.getBoundingClientRect();
+      var left = ev.clientX - pr.left + 12;
+      if (left + tip.offsetWidth > pr.width - 4) { left = ev.clientX - pr.left - tip.offsetWidth - 12; }
+      tip.style.left = Math.max(4, left) + 'px';
+      tip.style.top = (bx.top - pr.top + 4) + 'px';
+    }
+    function hide() { tip.style.display = 'none'; cx.setAttribute('opacity', '0'); }
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerdown', move);
+    el.addEventListener('pointerleave', hide);
+  }
+  function gapOf(d) {
+    if (d.length < 3) { return Infinity; }
+    var a = [];
+    for (var i = 1; i < d.length; i++) { a.push(d[i][0] - d[i - 1][0]); }
+    a.sort(function (x, y) { return x - y; });
+    return a[Math.floor(a.length / 2)] * 3.5;
+  }
+  function nearest(d, t) {
+    var lo = 0, hi = d.length - 1;
+    if (hi < 0) { return null; }
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (d[mid][0] < t) { lo = mid; } else { hi = mid; } }
+    var q = Math.abs(d[lo][0] - t) <= Math.abs(d[hi][0] - t) ? d[lo] : d[hi];
+    return q[1] == null ? null : q;
+  }
+  function at(d, t) { var q = null; for (var i = 0; i < d.length; i++) { if (d[i][0] <= t) { q = d[i]; } else { break; } } return q; }
+  function barAt(d, t, w) { for (var i = 0; i < d.length; i++) { if (t >= d[i][0] && t < d[i][0] + w) { return d[i][1] == null ? null : d[i]; } } return null; }
+})();
+</script>

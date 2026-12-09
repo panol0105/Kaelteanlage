@@ -1,0 +1,15 @@
+{
+    "elements": [
+        {"type": "Label", "caption": "Zeigt eine Ansicht der Kälteanlage-Auswertung als eigene Kachel (z. B. Übersicht und Schema nebeneinander). Diagramme, Details und Erklärungen funktionieren wie in der Haupt-Kachel."},
+        {"type": "SelectInstance", "name": "SourceID", "caption": "Kälteanlage Auswertung", "validModules": ["{F47CC371-CE7C-4FEB-8110-B63A69CA6C3D}"]},
+        {"type": "Select", "name": "View", "caption": "Ansicht", "options": [
+            {"caption": "Übersicht", "value": 1},
+            {"caption": "Schema", "value": 2},
+            {"caption": "Übersicht und Schema (umschaltbar)", "value": 0}
+        ]}
+    ],
+    "status": [
+        {"code": 102, "icon": "active", "caption": "Ansicht aktiv"},
+        {"code": 104, "icon": "inactive", "caption": "Bitte Instanz „Kälteanlage Auswertung“ auswählen"}
+    ]
+}

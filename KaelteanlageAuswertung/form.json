@@ -1014,6 +1014,34 @@
                     "type": "CheckBox",
                     "name": "SchemaAnimation",
                     "caption": "Schema animieren (drehende Lüfter, fließende Leitungen – auf Smartphones immer aus)"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Interaktive Kachel (Symcon ≥ 7.1): die Instanz selbst in die Kachel-Visualisierung ziehen. Antippen öffnet Diagramme und Details, „i“ erklärt die Werte. Die beiden HTML-Box-Variablen bleiben als einfache Anzeige erhalten."
+                },
+                {
+                    "type": "Select",
+                    "name": "TileView",
+                    "caption": "Ansicht der Instanz-Kachel",
+                    "options": [
+                        {
+                            "caption": "Übersicht und Schema (umschaltbar)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "nur Übersicht",
+                            "value": 1
+                        },
+                        {
+                            "caption": "nur Schema",
+                            "value": 2
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "LogSources",
+                    "caption": "Quellwerte für Diagramme archivieren (Temperaturen, Durchflüsse, Drücke, Tanks, Lüfter, Zähler – nur wenn noch nicht archiviert)"
                 }
             ]
         },

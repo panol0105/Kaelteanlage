@@ -106,6 +106,21 @@ Die Rohrführung ist nach Funktion vereinfacht, nicht hydraulisch exakt.
 ### Freikühl-Kennzahlen
 Lüfterlaufzeit der Freikühler (heute, Monat, Jahr), Stunden Freikühl- und Mischbetrieb, Lüfterstunden je MWh Kälte.
 
+## Interaktive Kachel: Diagramme, Details, Erklärungen (Symcon ≥ 7.1)
+
+Die Instanz selbst ist eine Kachel (HTML-SDK): **Instanz „Kälteanlage Auswertung“ in die Kachel-Visualisierung ziehen.**
+Oben rechts lässt sich zwischen **Übersicht** und **Schema** umschalten (Einstellung „Ansicht der Instanz-Kachel“).
+Für zwei Kacheln nebeneinander zusätzlich eine Instanz **„Kälteanlage Ansicht“** anlegen (Modul in dieser Bibliothek).
+Die bisherigen HTML-Box-Variablen bleiben als einfache Anzeige ohne Buttons erhalten.
+
+- **Antippen** öffnet ein Detailfenster mit Verlauf (24 h, 7 Tage, 30 Tage, 12 Monate), Kennzahlen und Mouse-over-Werten:
+  Kältemaschinen, Pumpen, Lüfter, Heizstufen · Kälteleistung · EER (auch Tabellenzeilen) · ISO 50001 (Monatsbalken, kWh/MWh gegen Baseline, CUSUM) ·
+  Pumpen + Steuerung (EMU) · Freikühler · jeder Regelkreis und jedes Stellglied · Druck/FU · Kreis 1 und 2 · Tanks · Meldungsverlauf.
+- **„i“** erklärt jeden Bereich in einfachen Worten; im Detailfenster erklärt „i“, wie das Diagramm zu lesen ist.
+- Die Daten werden erst beim Antippen aus dem Archiv geladen – keine Dauerlast.
+- „Quellwerte für Diagramme archivieren“ aktiviert die Archivierung der benötigten ONI-/Janitza-Werte (nur falls noch nicht archiviert). Verläufe füllen sich ab dann.
+- **Meldungsverlauf:** Kommen/Gehen aller Meldungen mit Dauer (letzte 300).
+
 ## Ergebnisse
 
 ### Status

@@ -1,0 +1,11 @@
+{
+    "id": "{F0C7ABA9-F92B-410C-ADC5-D861FB8EA57C}",
+    "name": "KaelteanlageAnsicht",
+    "type": 3,
+    "vendor": "",
+    "aliases": ["Kälteanlage Ansicht"],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "KAA"
+}

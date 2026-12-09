@@ -16,7 +16,16 @@ declare(strict_types=1);
  */
 class KaelteanlageAuswertung extends IPSModule
 {
+    /** kleines Diagramm-Symbol für Detail-Buttons (nur im HTML-SDK sichtbar) */
+    private const DETAIL_ICON = "<span class='dbtn'><svg viewBox='0 0 16 16'><path d='M2 13 L6 8 L9 10.5 L14 4'/></svg></span>";
+
     private const L_OK = 0;
+
+    /** Info-Button (Erklärung in einfachen Worten, Texte in tile.html) – nur im HTML-SDK sichtbar */
+    private static function info(string $key): string
+    {
+        return "<span class='ibtn' data-i='$key'>i</span>";
+    }
     private const L_INFO = 1;
     private const L_WARN = 2;
     private const L_FAULT = 3;
@@ -180,6 +189,14 @@ class KaelteanlageAuswertung extends IPSModule
         $this->RegisterAttributeString('BaselineDone', '');
         $this->RegisterAttributeString('BaselineInfo', '');
         $this->RegisterAttributeString('FactorSig', '');
+        $this->RegisterAttributeString('MsgLog', '[]');
+        $this->RegisterAttributeString('LogActive', '{}');
+        // Kachel mit Detailansichten (HTML-SDK): 0 = Übersicht/Schema umschaltbar, 1 = nur Übersicht, 2 = nur Schema
+        $this->RegisterPropertyInteger('TileView', 0);
+        $this->RegisterPropertyBoolean('LogSources', true);
+        if (method_exists($this, 'SetVisualizationType')) {
+            $this->SetVisualizationType(1);
+        }
 
         $this->RegisterTimer('Evaluate', 0, 'KAW_Update($_IPS[\'TARGET\']);');
         $this->RegisterTimer('AutoBaseline', 0, 'KAW_AutoBaseline($_IPS[\'TARGET\']);');
@@ -578,6 +595,7 @@ class KaelteanlageAuswertung extends IPSModule
 
         // ---------------- Status ----------------
         $confirmed = $this->debounce($issues, $now);
+        $this->logIssues($confirmed, $now);
         $level = self::L_OK;
         foreach ($confirmed as $issue) {
             $level = max($level, $issue[0]);
@@ -599,8 +617,22 @@ class KaelteanlageAuswertung extends IPSModule
             'pAux' => $pAux, 'pGen' => $pGen, 'eerSys' => $eerSys, 'eerSysWhy' => $eerSysWhy, 'eerGen' => $eerGen,
             'qLeft' => $qLeft, 'qRight' => $qRight, 'cooling' => $cooling,
         ];
-        $this->setValueIfChanged('Overview', $this->buildTile($tileData));
-        $this->setValueIfChanged('Schema', $this->buildSchema($tileData));
+        $ov = $this->buildTile($tileData);
+        $sc = $this->buildSchema($tileData);
+        $push = [];
+        if ($ov !== (string) @$this->GetValue('Overview')) {
+            $push['ov'] = $ov;
+        }
+        if ($sc !== (string) @$this->GetValue('Schema')) {
+            $push['sc'] = $sc;
+        }
+        $this->setValueIfChanged('Overview', $ov);
+        $this->setValueIfChanged('Schema', $sc);
+        if (count($push)) {
+            // geöffnete Kacheln (HTML-SDK) aktualisieren
+            $push['t'] = 'v';
+            $this->pushVisu((string) json_encode($push, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        }
     }
 
     /** Setzt Gesamtzähler (Kälteenergie, Betriebsstunden, Starts) zurück. Historie bleibt erhalten. */
@@ -1139,13 +1171,13 @@ class KaelteanlageAuswertung extends IPSModule
                 [$fault, $locked, $code] = [false, false, $running ? 1 : 0];
             } else {
                 if ($isChiller) {
-                    $info[] = ['name' => $a['Name'], 'label' => $a['Label'], 'type' => $a['Type'], 'state' => 'unknown', 'p' => null, 'sp' => null];
+                    $info[] = ['idx' => $i, 'name' => $a['Name'], 'label' => $a['Label'], 'type' => $a['Type'], 'state' => 'unknown', 'p' => null, 'sp' => null];
                 }
                 continue;
             }
             $this->processAggState($i, $running);
             $this->setValueIfChanged("A{$i}_State", $code);
-            $info[] = ['name' => $a['Name'], 'label' => $a['Label'], 'type' => $a['Type'], 'state' => $fault ? 'fault' : ($running ? 'on' : ($locked ? 'locked' : 'off')), 'p' => $p,
+            $info[] = ['idx' => $i, 'name' => $a['Name'], 'label' => $a['Label'], 'type' => $a['Type'], 'state' => $fault ? 'fault' : ($running ? 'on' : ($locked ? 'locked' : 'off')), 'p' => $p,
                 'sp' => $a['SetpointID'] > 0 && $this->hasIdent("A{$i}_Setpoint") ? (float) $this->GetValue("A{$i}_Setpoint") : null];
 
             if ($running) {
@@ -1964,16 +1996,17 @@ class KaelteanlageAuswertung extends IPSModule
         };
         $ampelText = ['ok' => 'OK', 'pruefen' => 'Prüfen', 'krit' => 'Kritisch', 'off' => 'Aus'];
         $genKnown = $d['pGen'] !== null;
+        $ico = self::DETAIL_ICON;
 
         // ---------- Kennzahlen ----------
         $kpis = '';
         $tiles = [
-            ['EER Erzeugung', 'Kälte / Strom Kälteanlagen', $d['eerGen'], $this->GetValue('EERGen15'), $gGen, $genKnown],
-            ['System-EER', ($d['eerSysWhy'] ?? '') !== '' ? 'kein Wert: ' . $d['eerSysWhy'] : 'inkl. Pumpen + Steuerung', $d['eerSys'], $this->GetValue('EERSys15'), $gSys, true],
+            ['EER Erzeugung' . self::info('eer_gen'), 'Kälte / Strom Kälteanlagen', $d['eerGen'], $this->GetValue('EERGen15'), $gGen, $genKnown],
+            ['System-EER' . self::info('eer_sys'), ($d['eerSysWhy'] ?? '') !== '' ? 'kein Wert: ' . $d['eerSysWhy'] : 'inkl. Pumpen + Steuerung', $d['eerSys'], $this->GetValue('EERSys15'), $gSys, true],
         ];
         foreach ($tiles as [$titel, $hinweis, $live, $gl, $g, $known]) {
             $a = $known ? $ampel((float) $live, $g) : 'off';
-            $kpis .= "<div class='tile'><div class='th'><span class='lbl'>$titel</span><span class='pill p-$a'>" . ($known ? $ampelText[$a] : 'Kein Zähler') . '</span></div>'
+            $kpis .= "<div class='tile' data-d='eer'><div class='th'><span class='lbl'>$titel$ico</span><span class='pill p-$a'>" . ($known ? $ampelText[$a] : 'Kein Zähler') . '</span></div>'
                 . "<div class='big c-$a'>" . ($known ? $eerText((float) $live) : '–') . '</div>'
                 . "<div class='sub'>Ø 15 min <b>" . ($known ? $eerText((float) $gl) : '–') . "</b> · $hinweis</div></div>";
         }
@@ -1996,11 +2029,11 @@ class KaelteanlageAuswertung extends IPSModule
                 'unknown' => '?',
                 default   => 'Aus',
             };
-            $status .= "<div class='st" . ($an || $st === 'fault' ? '' : ' aus') . "'><span class='dot $dot'></span>"
+            $status .= "<div class='st" . ($an || $st === 'fault' ? '' : ' aus') . "' data-d='agg:" . $ag['idx'] . "'><span class='dot $dot'></span>"
                 . "<span class='nm'>" . $e($ag['name']) . (($ag['label'] ?? '') !== '' ? " <span class='lbv'>" . $e($ag['label']) . '</span>' : '') . ($ag['sp'] !== null ? " <span class='spv'>SW " . $num($ag['sp'], 1) . ' °C</span>' : '') . '</span>'
                 . "<span class='vl" . ($st === 'fault' ? ' c-krit' : '') . "'>$val</span></div>";
         }
-        $status .= "<div class='st'><span class='dot d-info'></span><span class='nm'>Pumpen + Steuerung</span>"
+        $status .= "<div class='st' data-d='emu'><span class='dot d-info'></span><span class='nm'>Pumpen + Steuerung</span>"
             . "<span class='vl'>" . $num($d['pAux'], 1) . ' kW</span></div>';
 
         // ---------- Kälteleistung / Lastverteilung ----------
@@ -2012,7 +2045,7 @@ class KaelteanlageAuswertung extends IPSModule
         $anteil = ($k1 + $k2) > 0 ? (int) round($k1 / ($k1 + $k2) * 100) : 50;
         $pGen = (float) ($d['pGen'] ?? 0.0);
         $pAux = (float) ($d['pAux'] ?? 0.0);
-        $kaelte = "<div class='tile'><div class='th'><span class='lbl'>Kälteleistung aktuell</span><span class='kzv'>" . $num($kSum, 1) . ' kW</span></div>'
+        $kaelte = "<div class='tile' data-d='cooling'><div class='th'><span class='lbl'>Kälteleistung aktuell" . self::info('cooling') . "$ico</span><span class='kzv'>" . $num($kSum, 1) . ' kW</span></div>'
             . "<div class='bar'><div class='l' style='width:{$anteil}%'></div></div>"
             . "<div class='kzf'><span>$nL: " . $num($k1, 1) . " kW ($anteil %)</span><span>$nR: " . $num($k2, 1) . ' kW (' . (100 - $anteil) . ' %)</span></div>'
             . "<div class='sub'>Strom gesamt " . $num($pGen + $pAux, 1) . ' kW · Kälteanlagen ' . ($genKnown ? $num($pGen, 1) . ' kW' : '–')
@@ -2022,7 +2055,7 @@ class KaelteanlageAuswertung extends IPSModule
         $meld = '';
         if (count($d['issues'])) {
             $cls = [self::L_INFO => 'd-info', self::L_WARN => 'd-pruefen', self::L_FAULT => 'd-krit'];
-            $meld = "<div class='card'><h2>Meldungen</h2><div class='ml'>";
+            $meld = "<div class='card'><h2 data-d='messages'>Meldungen" . self::info('messages') . "$ico</h2><div class='ml'>";
             foreach ($d['issues'] as $issue) {
                 $meld .= "<div class='mi'><span class='dot " . ($cls[$issue[0]] ?? 'd-info') . "'></span><span><b>" . self::LEVEL_TEXT[$issue[0]] . ':</b> ' . $e($issue[1]) . '</span></div>';
             }
@@ -2036,7 +2069,8 @@ class KaelteanlageAuswertung extends IPSModule
             $eg = $genKnown || $ps['ela'] > 0 ? $ps['eerGen'] : 0.0;
             $es = $ps['eerSys'];
             $n = $ps['aux'];
-            $zeilen .= '<tr' . ($label === 'Heute' ? " class='cur'" : '') . "><td>$label</td>"
+            $rk = ['Heute' => '24h', 'Gestern' => '7d', 'Monat' => '30d', 'Vormonat' => '30d', 'Jahr' => '12m', '12 Monate' => '12m'][$label];
+            $zeilen .= '<tr' . ($label === 'Heute' ? " class='cur'" : '') . " data-d='eer@$rk'><td>$label</td>"
                 . "<td class='c-" . $ampel($eg, $gGen) . " b'>" . $eerText($eg) . '</td>'
                 . "<td class='c-" . $ampel($es, $gSys) . " b'>" . $eerText($es) . '</td>'
                 . "<td class='opt'>" . ($n > 0 ? $num($n, 1) . ' %' : '–') . '</td></tr>';
@@ -2047,7 +2081,7 @@ class KaelteanlageAuswertung extends IPSModule
         foreach (['Monat', 'Vormonat', 'Jahr', '12 Monate'] as $label) {
             $ps = $d['periods'][$label];
             $sec = $ps['th'] > 0 ? $ps['el'] / $ps['th'] * 1000 : 0.0;
-            $iso .= "<tr><td>$label</td><td>" . $num($ps['el'] / 1000, 1) . '</td><td>' . $num($ps['th'] / 1000, 1) . '</td>'
+            $iso .= "<tr data-d='iso@" . (in_array($label, ['Monat', 'Vormonat'], true) ? '30d' : '12m') . "'><td>$label</td><td>" . $num($ps['el'] / 1000, 1) . '</td><td>' . $num($ps['th'] / 1000, 1) . '</td>'
                 . '<td>' . ($sec > 0 ? $num($sec, 0) : '–') . "</td><td class='opt'>" . ($ps['thfc'] > 0 ? $num($ps['free'], 1) . ' %' : '–') . '</td></tr>';
         }
         $m = $d['periods']['Monat'];
@@ -2079,14 +2113,14 @@ class KaelteanlageAuswertung extends IPSModule
         $others = array_values(array_filter($d['aggs'], static fn ($x) => $x['type'] === self::TYPE_OTHER));
         $aux = '';
         if (count($pumps) || count($fans)) {
-            $aux = "<div class='card'><h2>Pumpen &amp; Freikühler</h2><div class='ax'>";
+            $aux = "<div class='card'><h2 data-d='emu'>Pumpen &amp; Freikühler" . self::info('aux') . "$ico</h2><div class='ax'>";
             if (count($pumps)) {
                 $on = count(array_filter($pumps, static fn ($x) => $x['state'] === 'on'));
                 $flt = count(array_filter($pumps, static fn ($x) => $x['state'] === 'fault'));
                 $aux .= "<div class='axh'><span>Pumpen</span><span><b>$on</b> von " . count($pumps) . ' in Betrieb'
                     . ($flt ? " · <b class='c-krit'>$flt Störung</b>" : '') . '</span></div><div class="chips">';
                 foreach ($pumps as $pp) {
-                    $aux .= "<span class='chip" . ($pp['state'] === 'on' ? '' : ' aus') . "' title='" . $e($pp['name']) . "'><span class='dot " . $dotCls[$pp['state']] . "'></span>" . $e($short($pp['name'])) . '</span>';
+                    $aux .= "<span data-d='agg:" . $pp['idx'] . "' class='chip" . ($pp['state'] === 'on' ? '' : ' aus') . "' title='" . $e($pp['name']) . "'><span class='dot " . $dotCls[$pp['state']] . "'></span>" . $e($short($pp['name'])) . '</span>';
                 }
                 $aux .= '</div>';
             }
@@ -2110,9 +2144,9 @@ class KaelteanlageAuswertung extends IPSModule
                         $info = ' · RL ' . $num($lv['act'], 1) . ' / SW ' . $num($lv['sp'], 1) . ' °C';
                     }
                 }
-                $aux .= "<div class='axh'><span>Freikühler $g</span><span><b>$on</b> von " . count($list) . " Lüfter$info</span></div><div class='fans'>";
+                $aux .= "<div class='axh' data-d='freecool'><span>Freikühler $g$ico</span><span><b>$on</b> von " . count($list) . " Lüfter$info</span></div><div class='fans'>";
                 foreach ($list as $f) {
-                    $aux .= "<span class='dot " . $dotCls[$f['state']] . "' title='" . $e($f['name']) . "'></span>";
+                    $aux .= "<span data-d='agg:" . $f['idx'] . "' class='dot " . $dotCls[$f['state']] . "' title='" . $e($f['name']) . "'></span>";
                 }
                 $aux .= '</div>';
             }
@@ -2136,7 +2170,7 @@ class KaelteanlageAuswertung extends IPSModule
             $act = $this->readID($l['ActualID']);
             $dev = (float) $this->GetValue("LOOP{$i}_Deviation");
             $cls = ($l['Tolerance'] > 0 && abs($dev) > $l['Tolerance']) ? 'pruefen' : 'ok';
-            $loopRows .= '<tr><td>' . $e($l['Name']) . '</td><td>' . ($act !== null ? $num($act, 1) : '–') . '</td><td>' . $num($this->GetValue("LOOP{$i}_Setpoint"), 1)
+            $loopRows .= "<tr data-d='loop:$i'><td>" . $e($l['Name']) . '</td><td>' . ($act !== null ? $num($act, 1) : '–') . '</td><td>' . $num($this->GetValue("LOOP{$i}_Setpoint"), 1)
                 . "</td><td class='c-$cls b'>" . ($dev > 0 ? '+' : '') . $num($dev, 1) . ' K</td></tr>';
         }
         $actRows = '';
@@ -2146,10 +2180,10 @@ class KaelteanlageAuswertung extends IPSModule
             }
             $v = (float) $this->GetValue("ACT{$i}_Value");
             $cls = ($a['Threshold'] > 0 && $v >= $a['Threshold']) ? 'pruefen' : 'ok';
-            $actRows .= "<div class='ac'><span class='nm'>" . $e($a['Name']) . "</span><span class='abar'><span class='af a-$cls' style='width:" . max(0, min(100, (int) round($v))) . "%'></span></span><span class='vl'>" . $num($v, 0) . ' %</span></div>';
+            $actRows .= "<div class='ac' data-d='act:$i'><span class='nm'>" . $e($a['Name']) . "</span><span class='abar'><span class='af a-$cls' style='width:" . max(0, min(100, (int) round($v))) . "%'></span></span><span class='vl'>" . $num($v, 0) . ' %</span></div>';
         }
         if ($loopRows !== '' || $actRows !== '') {
-            $reg = "<div class='card'><h2>Regelkreise</h2>";
+            $reg = "<div class='card'><h2>Regelkreise" . self::info('loops') . '</h2>';   // Zeilen öffnen die Details
             if ($loopRows !== '') {
                 $reg .= "<div class='tw'><table class='rk'><tr><th>Regelkreis</th><th>Ist °C</th><th>Soll °C</th><th>Abw.</th></tr>$loopRows</table></div>";
             }
@@ -2162,6 +2196,10 @@ class KaelteanlageAuswertung extends IPSModule
         // ---------- Kopf ----------
         $title = $e($this->ReadPropertyString('TileTitle'));
         $anzahl = count($chillers);
+        $iOv = self::info('overview');
+        $iChill = self::info('chillers');
+        $iEnpi = self::info('enpi');
+        $iIso = self::info('iso');
         $pillAnl = $laufen > 0 ? 'p-ok' : 'p-off';
         $pillSt = [self::L_OK => 'p-ok', self::L_INFO => 'p-info', self::L_WARN => 'p-pruefen', self::L_FAULT => 'p-krit'][$d['level']];
         $stTxt = self::LEVEL_TEXT[$d['level']];
@@ -2204,6 +2242,12 @@ class KaelteanlageAuswertung extends IPSModule
   .sub b{color:var(--txt)}
   .kzv{font-size:clamp(18px,5cqi,24px);font-weight:700}
 
+  .dbtn,.hb,.ibtn,.hint{display:none}
+  .ibtn{width:17px;height:17px;border-radius:50%;background:#eef1f6;color:var(--mut);font:italic 700 11px/17px Georgia,serif;text-align:center;margin-left:6px;vertical-align:1px;flex:none;align-items:center;justify-content:center}
+  .hint{color:var(--mut);font-size:11px;align-items:center;gap:2px;margin-top:-4px}
+  .dbtn{width:17px;height:17px;border-radius:5px;background:#e3ecfd;align-items:center;justify-content:center;margin-left:6px;vertical-align:-3px;flex:none}
+  .dbtn svg{width:11px;height:11px;fill:none;stroke:var(--info);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .hb{border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:600;background:#e3ecfd;color:#2456b8;white-space:nowrap}
   .c-ok{color:var(--ok)} .c-pruefen{color:var(--pruefen)} .c-krit{color:var(--krit)} .c-off{color:var(--off)}
   .sub b.c-ok{color:var(--ok)} .sub b.c-pruefen{color:var(--pruefen)}
 
@@ -2313,22 +2357,24 @@ class KaelteanlageAuswertung extends IPSModule
 </style>
 <div class="w">
   <div class="hd">
-    <h1>$title</h1>
+    <h1>$title$iOv</h1>
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill $pillAnl">$laufen von $anzahl in Betrieb</span>
+    <span class="hb" data-d="messages">Meldungsverlauf</span>
     <span class="stand">Stand $stand</span>
   </div>
   <div class="grid">
     <div class="col">
       <div class="kpis">$kpis</div>
       <div class="sts">$status</div>
+      <div class="hint">Kältemaschinen und Pumpen + Steuerung antippen für Verlauf und Details $iChill</div>
       $kaelte
       $aux
       $meld
     </div>
     <div class="col">
       <div class="card">
-        <h2>Energiekennzahlen</h2>
+        <h2 data-d="eer">Energiekennzahlen$iEnpi$ico</h2>
         <div class="tw">
           <table>
             <tr><th>Zeitraum</th><th>EER Erzeugung</th><th>System-EER</th><th class="opt">Anteil Pumpen</th></tr>
@@ -2337,7 +2383,7 @@ class KaelteanlageAuswertung extends IPSModule
         </div>
       </div>
       <div class="card">
-        <h2>ISO 50001 – Energieleistung</h2>
+        <h2 data-d="iso">ISO 50001 – Energieleistung$iIso$ico</h2>
         <div class="tw">
           <table>
             <tr><th>Zeitraum</th><th>Strom MWh</th><th>Kälte MWh</th><th>kWh/MWh</th><th class="opt">Freikühlung</th></tr>
@@ -2407,19 +2453,38 @@ HTML;
             return null;
         };
         $st = ['on' => 'on', 'off' => 'off', 'fault' => 'flt', 'locked' => 'lck', 'unknown' => 'off'];
+        // Detail-Schlüssel (HTML-SDK): Klick auf ein Bauteil öffnet Diagramme/Details
+        $hit = static fn (string $key, string $inner) => $key === '' ? $inner : "<g class='hit' data-d='$key'>$inner</g>";
+        $loopIdx = function (string $needle): string {
+            foreach ($this->getLoops() as $i => $l) {
+                if (stripos($l['Name'], $needle) !== false && $this->hasIdent("LOOP{$i}_Setpoint")) {
+                    return "loop:$i";
+                }
+            }
+            return '';
+        };
+        $actIdx = function (string $needle): string {
+            foreach ($this->getActuators() as $i => $a) {
+                if (stripos($a['Name'], $needle) !== false && $this->hasIdent("ACT{$i}_Value")) {
+                    return "act:$i";
+                }
+            }
+            return '';
+        };
+        $aggKey = static fn (array $a) => isset($a['idx']) ? 'agg:' . $a['idx'] : '';
 
         // ---------- SVG-Bausteine ----------
-        $fan = static function (float $x, float $y, float $r, string $state, string $title) use ($e, $st): string {
+        $fan = static function (float $x, float $y, float $r, string $state, string $title, string $key = '') use ($e, $st): string {
             $b = '';
             foreach ([0, 120, 240] as $a) {
                 $b .= sprintf("<ellipse cx='0' cy='%.1F' rx='%.1F' ry='%.1F' transform='rotate(%d)'/>", -$r * 0.4, $r * 0.24, $r * 0.42, $a);
             }
-            return sprintf("<g class='fan f-%s' transform='translate(%.1F,%.1F)'><title>%s</title><circle class='fb' r='%.1F'/><g class='bl'><circle r='%.1F' fill='none' stroke='none'/>%s</g><circle class='hub' r='%.1F'/></g>",
-                $st[$state] ?? 'off', $x, $y, $e($title), $r, $r - 2, $b, $r * 0.16);
+            return sprintf("<g class='fan f-%s' transform='translate(%.1F,%.1F)'%s><title>%s</title><circle class='fb' r='%.1F'/><g class='bl'><circle r='%.1F' fill='none' stroke='none'/>%s</g><circle class='hub' r='%.1F'/></g>",
+                $st[$state] ?? 'off', $x, $y, $key !== '' ? " data-d='$key'" : '', $e($title), $r, $r - 2, $b, $r * 0.16);
         };
-        $pump = static function (float $x, float $y, array $a, string $label) use ($e, $st): string {
-            return sprintf("<g class='pmp f-%s' transform='translate(%.1F,%.1F)'><title>%s</title><circle r='12'/><path d='M-5,-7 L8,0 L-5,7 Z'/></g><text class='t-xs mut' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>",
-                $st[$a['state']] ?? 'off', $x, $y, $e($a['name']), $x, $y + 27, $e($label));
+        $pump = static function (float $x, float $y, array $a, string $label) use ($e, $st, $hit, $aggKey): string {
+            return $hit($aggKey($a), sprintf("<g class='pmp f-%s' transform='translate(%.1F,%.1F)'><title>%s</title><circle r='12'/><path d='M-5,-7 L8,0 L-5,7 Z'/></g><text class='t-xs mut' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>",
+                $st[$a['state']] ?? 'off', $x, $y, $e($a['name']), $x, $y + 27, $e($label)));
         };
         $pipe = static fn (string $path, string $kind, bool $active) => "<path class='pipe k-$kind" . ($active ? ' flow' : '') . "' d='$path'/>";
         $badge = static function (float $x, float $y, string $text, string $cls = '') use ($e): string {
@@ -2447,19 +2512,22 @@ HTML;
             $o .= sprintf("<text class='t-xs mut' x='%.1F' y='%.1F' text-anchor='middle'>%s</text>", $x + $w / 2, $y + $h / 2 + 28, $e($sub));
             return $o;
         };
-        $zone = static fn (float $x, float $y, float $w, float $h, string $t) => sprintf("<rect class='zone' x='%.1F' y='%.1F' width='%.1F' height='%.1F' rx='14'/><text class='t-sm zt' x='%.1F' y='%.1F'>%s</text>", $x, $y, $w, $h, $x + 14, $y + 22, htmlspecialchars($t, ENT_QUOTES));
+        $iSvg = static fn (float $x, float $y, string $key) => sprintf("<g class='ibtn' data-i='%s' transform='translate(%.1F,%.1F)'><circle r='8'/><text y='4' text-anchor='middle'>i</text></g>", $key, $x, $y);
+        $zone = static fn (float $x, float $y, float $w, float $h, string $t, string $key = '', string $info = '') => sprintf("<rect class='zone' x='%.1F' y='%.1F' width='%.1F' height='%.1F' rx='14'%s/><text class='t-sm zt' x='%.1F' y='%.1F'%s>%s</text>",
+            $x, $y, $w, $h, $key !== '' ? " data-d='$key'" : '', $x + 14, $y + 22, $key !== '' ? " data-d='$key'" : '', htmlspecialchars($t, ENT_QUOTES))
+            . ($info !== '' ? $iSvg($x + $w - 18, $y + 18, $info) : '');
 
         $svgBack = '';   // Leitungen (hinten)
         $svg = '';       // Bauteile (vorne)
 
         // ---------- Zonen ----------
-        $svgBack .= $zone(10, 10, 220, 530, 'Kältemaschinen');
-        $svgBack .= $zone(250, 10, 940, 180, 'Freikühler & Dachlüfter · außen');
-        $svgBack .= $zone(250, 225, 320, 315, 'Kondensation / Freikühlung');
-        $svgBack .= $zone(590, 225, 350, 315, 'Werkzeugkühlung');
-        $svgBack .= $zone(960, 225, 230, 315, 'Wärmerückgewinnung');
-        $svgBack .= $zone(250, 560, 940, 230, 'Verbraucher Werkzeugkühlung');
-        $svgBack .= $zone(10, 560, 220, 230, 'Legende');
+        $svgBack .= $zone(10, 10, 220, 530, 'Kältemaschinen', '', 'z_chillers');
+        $svgBack .= $zone(250, 10, 940, 180, 'Freikühler & Dachlüfter · außen', 'freecool', 'z_free');
+        $svgBack .= $zone(250, 225, 320, 315, 'Kondensation / Freikühlung', $loopIdx('Kondensation'), 'z_kond');
+        $svgBack .= $zone(590, 225, 350, 315, 'Werkzeugkühlung', 'pressure', 'z_wk');
+        $svgBack .= $zone(960, 225, 230, 315, 'Wärmerückgewinnung', 'tanks', 'z_wrg');
+        $svgBack .= $zone(250, 560, 940, 230, 'Verbraucher Werkzeugkühlung', 'cooling', 'z_cons');
+        $svgBack .= $zone(10, 560, 220, 230, 'Legende', '', 'z_legend');
         $svgBack .= "<line class='frost' x1='250' x2='1190' y1='205' y2='205'/>";
         $svg .= "<text class='t-xs frostt' x='1186' y='219' text-anchor='end'>Frostgrenze · außen " . $n($this->read('OutdoorTempID')) . ' °C</text>';
 
@@ -2484,10 +2552,10 @@ HTML;
             $lp = $loop($g);
             $on = $cntOn($list);
             $fkActive = $fkActive || $on > 0;
-            $svg .= sprintf("<text class='t-md' x='%d' y='52'>Freikühler %s</text><text class='t-xs mut' x='%d' y='52' text-anchor='end'>%d/%d Lüfter%s</text>",
-                $x0, $e($g), $x0 + 290, $on, count($list), $lp ? ' · RL ' . $n($lp['act']) . ' / SW ' . $n($lp['sp']) . ' °C' : '');
+            $svg .= $hit('freecool', sprintf("<text class='t-md' x='%d' y='52'>Freikühler %s</text><text class='t-xs mut' x='%d' y='52' text-anchor='end'>%d/%d Lüfter%s</text>",
+                $x0, $e($g), $x0 + 290, $on, count($list), $lp ? ' · RL ' . $n($lp['act']) . ' / SW ' . $n($lp['sp']) . ' °C' : ''));
             foreach (array_values($list) as $k => $f) {
-                $svg .= $fan($x0 + 22 + ($k % 6) * 49, 80 + intdiv($k, 6) * 42, 17, $f['state'], $f['name']);
+                $svg .= $fan($x0 + 22 + ($k % 6) * 49, 80 + intdiv($k, 6) * 42, 17, $f['state'], $f['name'], $aggKey($f));
             }
             $svg .= sprintf("<rect class='coil' x='%d' y='150' width='290' height='12' rx='6'/>", $x0);
             $fkPipeX[$g] = [$x0 + 145, $anyOn($list)];
@@ -2497,7 +2565,7 @@ HTML;
         if (count($roof)) {
             $svg .= sprintf("<text class='t-md' x='925' y='52'>Dachlüfter</text><text class='t-xs mut' x='1176' y='52' text-anchor='end'>%d/%d</text>", $cntOn($roof), count($roof));
             foreach ($roof as $k => $f) {
-                $svg .= $fan(950 + $k * 64, 105, 22, $f['state'], $f['name']);
+                $svg .= $fan(950 + $k * 64, 105, 22, $f['state'], $f['name'], $aggKey($f));
             }
         }
 
@@ -2507,17 +2575,17 @@ HTML;
         if (count($heat)) {
             $svg .= "<text class='t-xs mut' x='" . (300 + count($heat) * 36) . "' y='276'>Defizitbeheizung</text>";
             foreach ($heat as $k => $h) {
-                $svg .= sprintf("<g class='htr f-%s' transform='translate(%d,272)'><title>%s</title><rect x='-14' y='-10' width='28' height='20' rx='6'/><path d='M-8,0 l4,-5 l4,5 l4,-5 l4,5'/></g>",
+                $svg .= sprintf("<g class='htr f-%s' transform='translate(%d,272)' data-d='" . $aggKey($h) . "'><title>%s</title><rect x='-14' y='-10' width='28' height='20' rx='6'/><path d='M-8,0 l4,-5 l4,5 l4,-5 l4,5'/></g>",
                     $st[$h['state']] ?? 'off', 286 + $k * 36, $e($h['name']));
             }
         }
         $kond = $loop('Kondensation');
-        $svg .= $tank(290, 300, 250, 100, null, 0, 0, 'Tank Kondensation PCD12', $kond ? $n($kond['act']) . ' °C' : '–', $kond ? 'Soll ' . $n($kond['sp']) . ' °C' : '');
+        $svg .= $hit($loopIdx('Kondensation'), $tank(290, 300, 250, 100, null, 0, 0, 'Tank Kondensation PCD12', $kond ? $n($kond['act']) . ' °C' : '–', $kond ? 'Soll ' . $n($kond['sp']) . ' °C' : ''));
         foreach ([['PCR12', 300], ['PCR13', 425]] as [$mx, $x]) {
             $v = $actuator($mx);
             if ($v !== null) {
-                $svg .= sprintf("<text class='t-xs mut' x='%d' y='424'>Mischer %s</text><rect class='mb' x='%d' y='432' width='80' height='6' rx='3'/><rect class='mf%s' x='%d' y='432' width='%.1F' height='6' rx='3'/><text class='t-xs b' x='%d' y='439' text-anchor='end'>%s %%</text>",
-                    $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 80 * max(0, min(100, $v)) / 100, $x + 118, $n($v, 0));
+                $svg .= "<g class='hit' data-d='" . $actIdx($mx) . "'>" . sprintf("<text class='t-xs mut' x='%d' y='424'>Mischer %s</text><rect class='mb' x='%d' y='432' width='80' height='6' rx='3'/><rect class='mf%s' x='%d' y='432' width='%.1F' height='6' rx='3'/><text class='t-xs b' x='%d' y='439' text-anchor='end'>%s %%</text>",
+                    $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 80 * max(0, min(100, $v)) / 100, $x + 118, $n($v, 0)) . '</g>';
             }
         }
         $kPumps = array_merge($pumps(1), $pumps(2));
@@ -2550,7 +2618,7 @@ HTML;
             $lbl = ($c['label'] ?? '') !== '' ? $this->shortLabel($c['label'], 16) : '';
             $pTxt = $c['p'] !== null ? $n($c['p']) . ' kW' : ($on ? 'Ein' : 'Aus');
             $spTxt = $c['sp'] !== null ? 'SW ' . $n($c['sp']) . ' °C' : '';
-            $svg .= sprintf("<rect class='card' x='22' y='%d' width='196' height='%d' rx='12'/>", $y, $ch);
+            $svg .= "<g class='hit' data-d='" . $aggKey($c) . "'>" . sprintf("<rect class='card' x='22' y='%d' width='196' height='%d' rx='12'/>", $y, $ch);
             if ($ch >= 100) {
                 // normale Karte: Kennung, Name · Status, Leistung groß, Sollwert
                 $svg .= sprintf("<g class='km f-%s' transform='translate(52,%d)'><circle r='18'/><path d='M0,-10 V10 M-9,-5 L9,5 M-9,5 L9,-5'/></g>", $cls, $y + 32);
@@ -2577,6 +2645,7 @@ HTML;
                     $svg .= sprintf("<text class='t-xs mut' x='66' y='%d'>%s</text>", $cy + 12, $e(($lbl !== '' ? $this->shortLabel($c['label'], 12) . ' · ' : '') . $stTxt));
                 }
             }
+            $svg .= '</g>';
             if (preg_match('/PCD(\d{2})/', $c['name'], $m)) {
                 foreach ($byName('/PCC' . $m[1] . '/') as $pp) {
                     if ($ch >= 120) {
@@ -2601,7 +2670,7 @@ HTML;
         foreach ([['PCD31', 615], ['PCD51', 785]] as [$t, $x]) {
             $l = $limit($t);
             $lv = $l['v'] ?? null;
-            $svg .= $tank($x, 258, 140, 112, $lv, (float) ($l['min'] ?? 0), (float) ($l['max'] ?? 0), 'Tank ' . $t, $lv !== null ? $n($lv, 0) . ' cm' : '–', '');
+            $svg .= $hit('tanks', $tank($x, 258, 140, 112, $lv, (float) ($l['min'] ?? 0), (float) ($l['max'] ?? 0), 'Tank ' . $t, $lv !== null ? $n($lv, 0) . ' cm' : '–', ''));
         }
         $wkPumps = array_slice($pumps(3), 0, 3);
         $wkOn = $anyOn($wkPumps);
@@ -2617,26 +2686,26 @@ HTML;
             $svgBack .= $pipe("M$bx,395 L$bx,500", $on ? 'cons' : 'cold', $on);
             $svg .= $pump($bx, 421, $pp, '');
             $pct = ($on && $fu !== null) ? max(0.0, min(100.0, $fu)) : null;
-            $svg .= sprintf("<g class='fu f-%s'><title>%s · Frequenzumrichter</title><rect class='fbx' x='%d' y='446' width='76' height='28' rx='8'/>"
+            $svg .= sprintf("<g class='fu f-%s' data-d='pressure'><title>%s · Frequenzumrichter</title><rect class='fbx' x='%d' y='446' width='76' height='28' rx='8'/>"
                 . "<text class='t-xs' x='%d' y='461'>FU %d</text><text class='t-xs b' x='%d' y='461' text-anchor='end'>%s</text>"
                 . "<rect class='fub' x='%d' y='466' width='64' height='3' rx='1.5'/><rect class='fuf' x='%d' y='466' width='%.1F' height='3' rx='1.5'/></g>",
                 $st[$pp['state']] ?? 'off', $e($pp['name']), $bx - 38, $bx - 31, $k + 1, $bx + 31, $pct !== null ? $n($pct, 1) . ' %' : ($pp['state'] === 'fault' ? 'Stör.' : 'aus'),
                 $bx - 32, $bx - 32, 64 * ($pct ?? 0) / 100);
         }
         // Manometer am Drucksammler
-        $svg .= "<g class='gauge' transform='translate(918,500)'><circle r='11'/><path d='M0,0 L6,-6'/></g>";
+        $svg .= "<g class='gauge' data-d='pressure' transform='translate(918,500)'><circle r='11'/><path d='M0,0 L6,-6'/></g>";
         $psp = $this->read('PressureSetpointID');
-        $svg .= $badge(872, 530, $n($this->read('SupplyPressureID'), 2) . ' bar' . ($psp !== null ? ' · SW ' . $n($this->scaleRaw($this->ReadPropertyInteger('PressureSetpointID'), $psp, $this->ReadPropertyFloat('PressureSetpointFactor')), 2) : ''));
+        $svg .= "<g class='hit' data-d='pressure'>" . $badge(872, 530, $n($this->read('SupplyPressureID'), 2) . ' bar' . ($psp !== null ? ' · SW ' . $n($this->scaleRaw($this->ReadPropertyInteger('PressureSetpointID'), $psp, $this->ReadPropertyFloat('PressureSetpointFactor')), 2) : '')) . '</g>';
 
         // ---------- Wärmerückgewinnung ----------
         $wrgLevel = $this->read('TankLevelID');
-        $svg .= $tank(980, 262, 190, 76, $wrgLevel, $this->ReadPropertyFloat('TankLevelMin'), $this->ReadPropertyFloat('TankLevelMax'),
-            'Tank WRG PCD21', $wrgLevel !== null ? $n($wrgLevel, 0) . ' cm' : '–', $n($this->read('TankTempID')) . ' °C');
+        $svg .= "<g class='hit' data-d='tanks'>" . $tank(980, 262, 190, 76, $wrgLevel, $this->ReadPropertyFloat('TankLevelMin'), $this->ReadPropertyFloat('TankLevelMax'),
+            'Tank WRG PCD21', $wrgLevel !== null ? $n($wrgLevel, 0) . ' cm' : '–', $n($this->read('TankTempID')) . ' °C') . '</g>';
         $lh = $byName('/Luftheizgerät/');
         if (count($lh)) {
             $svg .= sprintf("<text class='t-xs mut' x='975' y='362'>Luftheizgeräte %d/%d</text>", $cntOn($lh), count($lh));
             foreach ($lh as $k => $f) {
-                $svg .= $fan(1000 + ($k % 3) * 46, 385 + intdiv($k, 3) * 40, 15, $f['state'], $f['name']);
+                $svg .= $fan(1000 + ($k % 3) * 46, 385 + intdiv($k, 3) * 40, 15, $f['state'], $f['name'], $aggKey($f));
             }
         }
         $wrgPumps = $pumps(7);
@@ -2650,12 +2719,12 @@ HTML;
             ['Kreis 1 · links', 270, 'SupplyTempID', 'ReturnTempID', 'FlowLeftID', $d['qLeft'], 'Kreis 1', 700],
             ['Kreis 2 · rechts', 735, 'SupplyTemp2ID', 'ReturnTemp2ID', 'FlowRightID', $d['qRight'], 'Kreis 2', 840],
         ];
-        foreach ($circ as [$title, $x, $vlP, $rlP, $flP, $q, $lk, $px]) {
+        foreach ($circ as $ci => [$title, $x, $vlP, $rlP, $flP, $q, $lk, $px]) {
             $vl = $this->read($vlP);
             $rl = $this->read($rlP);
             $fl = $this->read($flP);
             $lp = $loop($lk);
-            $svg .= sprintf("<rect class='card' x='%d' y='600' width='440' height='175' rx='12'/>", $x);
+            $svg .= "<g class='hit' data-d='circuit:" . ($ci + 1) . "'>" . sprintf("<rect class='card' x='%d' y='600' width='440' height='175' rx='12'/>", $x);
             $svg .= sprintf("<text class='t-md' x='%d' y='628'>%s</text><text class='t-xl' x='%d' y='668'>%s</text>", $x + 18, $e($title), $x + 18, $q !== null ? $n($q, 0) . ' kW' : '–');
             $stats = [['Vorlauf', $vl !== null ? $n($vl) . ' °C' : '–'], ['Rücklauf', $rl !== null ? $n($rl) . ' °C' : '–'],
                 ['Spreizung', ($vl !== null && $rl !== null) ? $n($rl - $vl, 2) . ' K' : '–'], ['Durchfluss', $fl !== null ? $n($fl) . ' m³/h' : '–']];
@@ -2667,6 +2736,7 @@ HTML;
                 $svg .= sprintf("<text class='t-xs mut' x='%d' y='760'>Sollwert Vorlauf %s °C · Abweichung %s K</text>", $x + 18, $n($lp['sp'], 2),
                     $lp['act'] !== null ? (($lp['act'] - $lp['sp'] > 0 ? '+' : '') . $n($lp['act'] - $lp['sp'], 2)) : '–');
             }
+            $svg .= '</g>';
             $svgBack .= $pipe(sprintf('M%d,500 L%d,580 L%d,580 L%d,600', $px, $px, $x + 220, $x + 220), 'cons', $wkOn);
         }
 
@@ -2676,7 +2746,7 @@ HTML;
             $yy = 600 + $k * 22;
             $svg .= sprintf("<path class='pipe lgd k-%s' d='M28,%d L60,%d'/><text class='t-xs' x='70' y='%d'>%s</text>", $kind, $yy, $yy, $yy + 4, $txt);
         }
-        $svg .= "<text class='t-xs mut' x='28' y='778'>FU % = Stellwert Druckregler (gemeinsam)</text>";
+        $svg .= "<text class='t-xs mut' x='28' y='778'>FU % = Stellwert Druckregler (gemeinsam)</text>" . $iSvg(218, 774, 'fu');
         foreach ([['on', 'Ein'], ['off', 'Aus'], ['lck', 'Sperre'], ['flt', 'Störung']] as $k => [$c, $txt]) {
             $xx = 28 + ($k % 2) * 95;
             $yy = 718 + intdiv($k, 2) * 22;
@@ -2701,10 +2771,10 @@ HTML;
             }
             $x0 = 6 + $gi * 180;
             $lp = $loop($g);
-            $a .= sprintf("<text class='t-md' x='%d' y='15'>%s</text><text class='t-xs mut' x='%d' y='29'>%d/%d Lüfter%s</text>",
-                $x0, $e($g), $x0, $cntOn($list), count($list), $lp ? ' · RL ' . $n($lp['act']) . ' / SW ' . $n($lp['sp']) : '');
+            $a .= $hit('freecool', sprintf("<text class='t-md' x='%d' y='15'>%s</text><text class='t-xs mut' x='%d' y='29'>%d/%d Lüfter%s</text>",
+                $x0, $e($g), $x0, $cntOn($list), count($list), $lp ? ' · RL ' . $n($lp['act']) . ' / SW ' . $n($lp['sp']) : ''));
             foreach (array_values($list) as $k => $f) {
-                $a .= $fan($x0 + 13 + ($k % 6) * 28, 50 + intdiv($k, 6) * 27, 11.5, $f['state'], $f['name']);
+                $a .= $fan($x0 + 13 + ($k % 6) * 28, 50 + intdiv($k, 6) * 27, 11.5, $f['state'], $f['name'], $aggKey($f));
             }
             $a .= sprintf("<rect class='coil' x='%d' y='92' width='166' height='6' rx='3'/>", $x0);
             $gi++;
@@ -2712,7 +2782,7 @@ HTML;
         if (count($roof)) {
             $a .= "<text class='t-xs mut' x='6' y='121'>Dachlüfter " . $cntOn($roof) . '/' . count($roof) . '</text>';
             foreach ($roof as $k => $f) {
-                $a .= $fan(104 + $k * 29, 117, 11.5, $f['state'], $f['name']);
+                $a .= $fan(104 + $k * 29, 117, 11.5, $f['state'], $f['name'], $aggKey($f));
             }
         }
         $a .= "<text class='t-xs frostt' x='354' y='121' text-anchor='end'>außen " . $n($this->read('OutdoorTempID')) . ' °C</text>';
@@ -2722,13 +2792,13 @@ HTML;
         $b = '';
         foreach ($chillers as $k => $c) {
             $y = 2 + $k * 50;
-            $b .= sprintf("<rect class='card' x='1' y='%d' width='358' height='44' rx='10'/>", $y);
+            $b .= "<g class='hit' data-d='" . $aggKey($c) . "'>" . sprintf("<rect class='card' x='1' y='%d' width='358' height='44' rx='10'/>", $y);
             $b .= sprintf("<g class='km f-%s' transform='translate(24,%d)'><circle r='13'/><path d='M0,-7 V7 M-6,-3.5 L6,3.5 M-6,3.5 L6,-3.5'/></g>", $st[$c['state']] ?? 'off', $y + 22);
             $b .= sprintf("<text class='t-md' x='46' y='%d'>%s%s</text><text class='t-xs mut' x='46' y='%d'>%s%s</text>", $y + 19, $e($c['name']),
                 ($c['label'] ?? '') !== '' ? " <tspan class='t-xs lbl'>" . $e($this->shortLabel($c['label'], 18)) . '</tspan>' : '', $y + 34,
                 $stText[$c['state']], $c['sp'] !== null ? ' · SW ' . $n($c['sp']) . ' °C' : '');
             $b .= sprintf("<text class='t-md' x='350' y='%d' text-anchor='end'>%s</text>", $y + 27,
-                $c['p'] !== null ? $n($c['p']) . ' kW' : ($c['state'] === 'on' ? 'Ein' : 'Aus'));
+                $c['p'] !== null ? $n($c['p']) . ' kW' : ($c['state'] === 'on' ? 'Ein' : 'Aus')) . '</g>';
             if (preg_match('/PCD(\d{2})/', $c['name'], $mm)) {
                 foreach ($byName('/PCC' . $mm[1] . '/') as $pp) {
                     $b .= $pump(250, $y + 22, $pp, '');
@@ -2738,9 +2808,9 @@ HTML;
         $mob[] = ['Kältemaschinen', 2 + max(1, count($chillers)) * 50, $b];
 
         // C: Kondensation
-        $c3 = $tank(4, 6, 200, 70, null, 0, 0, 'Tank Kondensation PCD12', $kond ? $n($kond['act']) . ' °C' : '–', $kond ? 'Soll ' . $n($kond['sp']) . ' °C' : '');
+        $c3 = $hit($loopIdx('Kondensation'), $tank(4, 6, 200, 70, null, 0, 0, 'Tank Kondensation PCD12', $kond ? $n($kond['act']) . ' °C' : '–', $kond ? 'Soll ' . $n($kond['sp']) . ' °C' : ''));
         foreach ($heat as $k => $h) {
-            $c3 .= sprintf("<g class='htr f-%s' transform='translate(%d,24)'><title>%s</title><rect x='-14' y='-10' width='28' height='20' rx='6'/><path d='M-8,0 l4,-5 l4,5 l4,-5 l4,5'/></g>",
+            $c3 .= sprintf("<g class='htr f-%s' transform='translate(%d,24)' data-d='" . $aggKey($h) . "'><title>%s</title><rect x='-14' y='-10' width='28' height='20' rx='6'/><path d='M-8,0 l4,-5 l4,5 l4,-5 l4,5'/></g>",
                 $st[$h['state']] ?? 'off', 236 + $k * 38, $e($h['name']));
         }
         if (count($heat)) {
@@ -2749,8 +2819,8 @@ HTML;
         foreach ([['PCR12', 4], ['PCR13', 186]] as [$mx, $x]) {
             $v = $actuator($mx);
             if ($v !== null) {
-                $c3 .= sprintf("<text class='t-xs mut' x='%d' y='98'>Mischer %s</text><rect class='mb' x='%d' y='105' width='120' height='6' rx='3'/><rect class='mf%s' x='%d' y='105' width='%.1F' height='6' rx='3'/><text class='t-xs b' x='%d' y='112' text-anchor='end'>%s %%</text>",
-                    $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 120 * max(0, min(100, $v)) / 100, $x + 168, $n($v, 0));
+                $c3 .= "<g class='hit' data-d='" . $actIdx($mx) . "'>" . sprintf("<text class='t-xs mut' x='%d' y='98'>Mischer %s</text><rect class='mb' x='%d' y='105' width='120' height='6' rx='3'/><rect class='mf%s' x='%d' y='105' width='%.1F' height='6' rx='3'/><text class='t-xs b' x='%d' y='112' text-anchor='end'>%s %%</text>",
+                    $x, $mx, $x, $v >= 99 ? ' warn' : '', $x, 120 * max(0, min(100, $v)) / 100, $x + 168, $n($v, 0)) . '</g>';
             }
         }
         foreach ($kPumps as $k => $pp) {
@@ -2763,7 +2833,7 @@ HTML;
         foreach ([['PCD31', 4], ['PCD51', 186]] as [$t, $x]) {
             $l = $limit($t);
             $lv = $l['v'] ?? null;
-            $d4 .= $tank($x, 4, 170, 74, $lv, (float) ($l['min'] ?? 0), (float) ($l['max'] ?? 0), 'Tank ' . $t, $lv !== null ? $n($lv, 0) . ' cm' : '–', '');
+            $d4 .= $hit('tanks', $tank($x, 4, 170, 74, $lv, (float) ($l['min'] ?? 0), (float) ($l['max'] ?? 0), 'Tank ' . $t, $lv !== null ? $n($lv, 0) . ' cm' : '–', ''));
         }
         $d4 .= $pipe('M89,78 L89,98', 'cold', $wkOn) . $pipe('M271,78 L271,98', 'cold', $wkOn) . $pipe('M40,98 L330,98', 'cold', $wkOn) . $pipe('M40,212 L330,212', 'cons', $wkOn);
         $d4 .= "<text class='t-xs mut' x='2' y='102'>Saug</text><text class='t-xs mut' x='2' y='216'>Druck</text>";
@@ -2773,20 +2843,20 @@ HTML;
             $d4 .= $pipe("M$bx,98 L$bx,212", $on ? 'cons' : 'cold', $on);
             $d4 .= $pump($bx, 122, $pp, '');
             $pct = ($on && $fu !== null) ? max(0.0, min(100.0, $fu)) : null;
-            $d4 .= sprintf("<g class='fu f-%s'><title>%s</title><rect class='fbx' x='%d' y='146' width='84' height='30' rx='8'/><text class='t-xs' x='%d' y='162'>FU %d</text><text class='t-xs b' x='%d' y='162' text-anchor='end'>%s</text><rect class='fub' x='%d' y='168' width='72' height='3' rx='1.5'/><rect class='fuf' x='%d' y='168' width='%.1F' height='3' rx='1.5'/></g>",
+            $d4 .= sprintf("<g class='fu f-%s' data-d='pressure'><title>%s</title><rect class='fbx' x='%d' y='146' width='84' height='30' rx='8'/><text class='t-xs' x='%d' y='162'>FU %d</text><text class='t-xs b' x='%d' y='162' text-anchor='end'>%s</text><rect class='fub' x='%d' y='168' width='72' height='3' rx='1.5'/><rect class='fuf' x='%d' y='168' width='%.1F' height='3' rx='1.5'/></g>",
                 $st[$pp['state']] ?? 'off', $e($pp['name']), $bx - 42, $bx - 35, $k + 1, $bx + 35, $pct !== null ? $n($pct, 1) . ' %' : ($pp['state'] === 'fault' ? 'Stör.' : 'aus'), $bx - 36, $bx - 36, 72 * ($pct ?? 0) / 100);
         }
-        $d4 .= "<g class='gauge' transform='translate(343,212)'><circle r='10'/><path d='M0,0 L5,-5'/></g>";
-        $d4 .= $badge(180, 246, $n($this->read('SupplyPressureID'), 2) . ' bar' . ($psp !== null ? ' · SW ' . $n($this->scaleRaw($this->ReadPropertyInteger('PressureSetpointID'), $psp, $this->ReadPropertyFloat('PressureSetpointFactor')), 2) . ' bar' : ''));
+        $d4 .= "<g class='gauge' data-d='pressure' transform='translate(343,212)'><circle r='10'/><path d='M0,0 L5,-5'/></g>";
+        $d4 .= "<g class='hit' data-d='pressure'>" . $badge(180, 246, $n($this->read('SupplyPressureID'), 2) . ' bar' . ($psp !== null ? ' · SW ' . $n($this->scaleRaw($this->ReadPropertyInteger('PressureSetpointID'), $psp, $this->ReadPropertyFloat('PressureSetpointFactor')), 2) . ' bar' : '')) . '</g>';
         $mob[] = ['Werkzeugkühlung', 256, $d4];
 
         // E: Wärmerückgewinnung
-        $e5 = $tank(4, 4, 190, 66, $wrgLevel, $this->ReadPropertyFloat('TankLevelMin'), $this->ReadPropertyFloat('TankLevelMax'),
-            'Tank WRG PCD21', $wrgLevel !== null ? $n($wrgLevel, 0) . ' cm' : '–', $n($this->read('TankTempID')) . ' °C');
+        $e5 = $hit('tanks', $tank(4, 4, 190, 66, $wrgLevel, $this->ReadPropertyFloat('TankLevelMin'), $this->ReadPropertyFloat('TankLevelMax'),
+            'Tank WRG PCD21', $wrgLevel !== null ? $n($wrgLevel, 0) . ' cm' : '–', $n($this->read('TankTempID')) . ' °C'));
         if (count($lh)) {
             $e5 .= sprintf("<text class='t-xs mut' x='206' y='12'>Luftheizgeräte %d/%d</text>", $cntOn($lh), count($lh));
             foreach ($lh as $k => $f) {
-                $e5 .= $fan(218 + ($k % 3) * 28, 32 + intdiv($k, 3) * 27, 11, $f['state'], $f['name']);
+                $e5 .= $fan(218 + ($k % 3) * 28, 32 + intdiv($k, 3) * 27, 11, $f['state'], $f['name'], $aggKey($f));
             }
         }
         foreach ($wrgPumps as $k => $pp) {
@@ -2801,19 +2871,22 @@ HTML;
             $vl = $this->read($vlP);
             $rl = $this->read($rlP);
             $fl = $this->read($flP);
-            $f6 .= sprintf("<rect class='card' x='1' y='%d' width='358' height='78' rx='10'/><text class='t-md' x='14' y='%d'>%s</text><text class='t-lg' x='348' y='%d' text-anchor='end'>%s</text>",
+            $f6 .= "<g class='hit' data-d='circuit:" . ($k + 1) . "'>" . sprintf("<rect class='card' x='1' y='%d' width='358' height='78' rx='10'/><text class='t-md' x='14' y='%d'>%s</text><text class='t-lg' x='348' y='%d' text-anchor='end'>%s</text>",
                 $y, $y + 22, $e($title2), $y + 25, $q !== null ? $n($q, 0) . ' kW' : '–');
             $vals2 = [['VL', $vl !== null ? $n($vl) . ' °C' : '–'], ['RL', $rl !== null ? $n($rl) . ' °C' : '–'],
                 ['ΔT', ($vl !== null && $rl !== null) ? $n($rl - $vl, 2) . ' K' : '–'], ['Durchfluss', $fl !== null ? $n($fl, 0) . ' m³/h' : '–']];
             foreach ($vals2 as $j => [$lbl, $val]) {
                 $f6 .= sprintf("<text class='t-xs mut' x='%d' y='%d'>%s</text><text class='t-sm b' x='%d' y='%d'>%s</text>", 14 + $j * 86, $y + 46, $lbl, 14 + $j * 86, $y + 64, $e($val));
             }
+            $f6 .= '</g>';
         }
         $mob[] = ['Verbraucher Werkzeugkühlung', 2 + count($circ) * 84, $f6];
 
+        $mobInfo = ['Freikühler & Dachlüfter' => 'z_free', 'Kältemaschinen' => 'z_chillers', 'Kondensation / Freikühlung' => 'z_kond',
+            'Werkzeugkühlung' => 'z_wk', 'Wärmerückgewinnung' => 'z_wrg', 'Verbraucher Werkzeugkühlung' => 'z_cons'];
         $mobHtml = '';
         foreach ($mob as [$mt, $mh, $content]) {
-            $mobHtml .= "<div class='mc'><div class='mt'>" . $e($mt) . "</div><svg viewBox='0 0 360 $mh' xmlns='http://www.w3.org/2000/svg'>$content</svg></div>";
+            $mobHtml .= "<div class='mc'><div class='mt'>" . $e($mt) . (isset($mobInfo[$mt]) ? self::info($mobInfo[$mt]) : '') . "</div><svg viewBox='0 0 360 $mh' xmlns='http://www.w3.org/2000/svg'>$content</svg></div>";
         }
 
         $title = $e($this->ReadPropertyString('TileTitle'));
@@ -2822,6 +2895,7 @@ HTML;
         $stand = date('d.m.Y H:i', $d['now']);
         $font = $this->fontCSS();
         $anim = $this->ReadPropertyBoolean('SchemaAnimation') ? '' : ' noanim';
+        $iSchema = self::info('schema');
 
         return <<<HTML
 <style>
@@ -2840,6 +2914,9 @@ HTML;
   .p-ok{background:#e3f5e8;color:#15803d} .p-pruefen{background:#fdf1c7;color:#9a5b00} .p-krit{background:#fde4e4;color:#c0262c}
   .p-off{background:#eceff3;color:#6b7385} .p-info{background:#e3ecfd;color:#2456b8}
   .sc{overflow-x:auto}
+  .ibtn{display:none} g.ibtn circle{fill:#eef1f6;stroke:#d5dbe4} g.ibtn text{font:italic 700 11px Georgia,serif;fill:var(--mut)}
+  span.ibtn{width:17px;height:17px;border-radius:50%;background:#eef1f6;color:var(--mut);font:italic 700 11px/17px Georgia,serif;text-align:center;margin-left:6px;vertical-align:1px}
+  .hb{display:none;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:600;background:#e3ecfd;color:#2456b8;white-space:nowrap}
   svg{display:block;width:100%;min-width:760px;height:auto;font-family:inherit}
   .zone{fill:#f6f8fc;stroke:var(--line)} .zt{fill:var(--mut);font-weight:600}
   .card{fill:#ffffff;stroke:var(--line)}
@@ -2898,9 +2975,10 @@ HTML;
 </style>
 <div class="w$anim">
   <div class="hd">
-    <h1>$title · Anlagenschema</h1>
+    <h1>$title · Anlagenschema$iSchema</h1>
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill p-info">$mode</span>
+    <span class="hb" data-d="messages">Meldungsverlauf</span>
     <span class="stand">Stand $stand</span>
   </div>
   <div class="sc desk">
@@ -2912,6 +2990,729 @@ HTML;
   <div class="mob">$mobHtml</div>
 </div>
 HTML;
+    }
+
+    // =====================================================================
+    // Kachel mit Detailansichten (HTML-SDK, Symcon ≥ 7.1)
+    // =====================================================================
+
+    /** Bereiche der Detailansichten: [Spanne s, Aggregation Linien, Aggregation Balken, Balkenbreite s] */
+    private const DETAIL_RANGES = [
+        '24h' => [86400, 5, 0, 3600],
+        '7d'  => [604800, 0, 1, 86400],
+        '30d' => [2592000, 0, 1, 86400],
+        '12m' => [31536000, 1, 3, 2629800],
+    ];
+    private const C_BLUE = '#2f6fe4';
+    private const C_GREEN = '#16a34a';
+    private const C_ORANGE = '#e8790c';
+    private const C_RED = '#e5484d';
+    private const C_CYAN = '#06b6d4';
+    private const C_AMBER = '#f59e0b';
+    private const C_VIOLET = '#8a6dff';
+    private const C_GREY = '#9aa3b2';
+
+    /** Kachel der Instanz in der Kachel-Visualisierung (HTML-SDK). */
+    public function GetVisualizationTile(): string
+    {
+        return $this->tileShell($this->ReadPropertyInteger('TileView'));
+    }
+
+    /** Kachel-HTML für eine Ansicht (0 = umschaltbar, 1 = Übersicht, 2 = Schema) – auch für das Modul „Kälteanlage Ansicht“. */
+    public function GetTileShell(int $View): string
+    {
+        return $this->tileShell($View);
+    }
+
+    public function RequestAction($Ident, $Value)
+    {
+        if ($Ident === 'Detail') {
+            $this->pushVisu($this->GetDetail((string) $Value));
+            return;
+        }
+        throw new Exception('Ungültiger Ident ' . $Ident);
+    }
+
+    /**
+     * Daten einer Detailansicht als JSON. $Request = {"k": Schlüssel, "r": Zeitraum, "id": Anfrage-ID}.
+     * Schlüssel: agg:<Listenplatz>, cooling, eer, iso, emu, freecool, loop:<n>, act:<n>, pressure, circuit:<1|2>, tanks, messages
+     */
+    public function GetDetail(string $Request): string
+    {
+        $this->resetCache();
+        $q = json_decode($Request, true);
+        $q = is_array($q) ? $q : ['k' => $Request];
+        $key = (string) ($q['k'] ?? '');
+        $range = (string) ($q['r'] ?? '');
+        try {
+            $d = $this->detail($key, $range);
+        } catch (Throwable $e) {
+            $d = ['title' => 'Details', 'err' => $e->getMessage()];
+        }
+        $d['t'] = 'd';
+        $d['id'] = (string) ($q['id'] ?? '');
+        $d['k'] = $key;
+        return (string) json_encode($d, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    }
+
+    private function pushVisu(string $json): void
+    {
+        if (method_exists($this, 'UpdateVisualizationValue')) {
+            @$this->UpdateVisualizationValue($json);
+        }
+    }
+
+    private function detail(string $key, string $range): array
+    {
+        [$kind, $arg] = array_pad(explode(':', $key, 2), 2, '');
+        $ranges = in_array($kind, ['iso'], true) ? ['30d', '12m'] : ($kind === 'messages' ? [] : ['24h', '7d', '30d', '12m']);
+        if (!in_array($range, $ranges, true)) {
+            $range = $ranges[0] ?? '';
+            if ($kind === 'iso') {
+                $range = '12m';
+            }
+        }
+        $r = $range !== '' ? self::DETAIL_RANGES[$range] : [86400, 5, 0, 3600];
+        $to = time();
+        $ctx = ['from' => $to - $r[0], 'to' => $to, 'lvl' => $r[1], 'blvl' => $r[2], 'bw' => $r[3], 'range' => $range, 'missing' => []];
+        $out = match ($kind) {
+            'agg'      => $this->detailAggregate((int) $arg, $ctx),
+            'cooling'  => $this->detailCooling($ctx),
+            'eer'      => $this->detailEER($ctx),
+            'iso'      => $this->detailISO($ctx),
+            'emu'      => $this->detailEMU($ctx),
+            'freecool' => $this->detailFreeCooling($ctx),
+            'loop'     => $this->detailLoop((int) $arg, $ctx),
+            'act'      => $this->detailActuator((int) $arg, $ctx),
+            'pressure' => $this->detailPressure($ctx),
+            'circuit'  => $this->detailCircuit((int) $arg, $ctx),
+            'tanks'    => $this->detailTanks($ctx),
+            'messages' => $this->detailMessages(),
+            default    => throw new Exception('Unbekannte Detailansicht: ' . $key),
+        };
+        // leere Diagramme entfernen
+        $out['panels'] = array_values(array_filter(array_map(static function ($p) {
+            $p['s'] = array_values(array_filter($p['s'] ?? []));
+            return $p;
+        }, $out['panels'] ?? []), static fn ($p) => count($p['s']) > 0));
+        if (count($ctx['missing'])) {
+            $out['note'] = 'Ohne Archivdaten: ' . implode(', ', array_unique($ctx['missing'])) . ' – Archivierung ist ab jetzt aktiv (Einstellung „Quellwerte archivieren“), Verlauf füllt sich.';
+        }
+        $out['r'] = $range;
+        $out['ranges'] = $ranges;
+        $out['from'] = $ctx['from'];
+        $out['to'] = $ctx['to'];
+        return $out;
+    }
+
+    // ---------- Archivzugriff ----------
+
+    private function arch(int $vid, array &$ctx, string $name, float $factor = 1.0, bool $rawOnly = false, bool $bars = false): ?array
+    {
+        $aid = $this->archiveID();
+        if ($vid <= 0 || !IPS_VariableExists($vid) || $aid === 0 || !AC_GetLoggingStatus($aid, $vid)) {
+            if ($vid > 0) {
+                $ctx['missing'][] = $name;
+            }
+            return null;
+        }
+        if ($rawOnly && IPS_GetVariable($vid)['VariableType'] !== 1) {
+            $factor = 1.0;
+        }
+        $rows = @AC_GetAggregatedValues($aid, $vid, $bars ? $ctx['blvl'] : $ctx['lvl'], $ctx['from'], $ctx['to'], 0);
+        if (!is_array($rows)) {
+            return null;
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [(int) $row['TimeStamp'], round((float) $row['Avg'] * $factor, 4)];
+        }
+        usort($out, static fn ($a, $b) => $a[0] <=> $b[0]);
+        return $out;
+    }
+
+    private function archOwn(string $ident, array &$ctx, string $name, bool $bars = false): ?array
+    {
+        $vid = @$this->GetIDForIdent($ident);
+        return $vid ? $this->arch((int) $vid, $ctx, $name, 1.0, false, $bars) : null;
+    }
+
+    /** Zustandsverlauf (0 Aus, 1 Ein, 2 Störung, 3 Sperre) aus den geloggten Rohwerten. */
+    private function archState(int $vid, array &$ctx, string $name): ?array
+    {
+        $aid = $this->archiveID();
+        if ($vid <= 0 || !IPS_VariableExists($vid) || $aid === 0 || !AC_GetLoggingStatus($aid, $vid)) {
+            $ctx['missing'][] = $name;
+            return null;
+        }
+        $map = function ($raw): int {
+            [$on, $fault, $locked] = $this->decodeStatus($raw);
+            return $fault ? 2 : ($on ? 1 : ($locked ? 3 : 0));
+        };
+        $pts = [];
+        $prev = @AC_GetLoggedValues($aid, $vid, 0, $ctx['from'] - 1, 1);
+        if (is_array($prev) && count($prev)) {
+            $pts[] = [$ctx['from'], $map($prev[0]['Value'])];
+        }
+        $rows = @AC_GetLoggedValues($aid, $vid, $ctx['from'], $ctx['to'], 10000);
+        foreach (array_reverse(is_array($rows) ? $rows : []) as $row) {
+            $v = $map($row['Value']);
+            if (count($pts) === 0 || end($pts)[1] !== $v) {
+                $pts[] = [(int) $row['TimeStamp'], $v];
+            }
+        }
+        if (count($pts)) {
+            $pts[] = [$ctx['to'], end($pts)[1]];
+        }
+        return $pts;
+    }
+
+    private function ser(string $name, string $color, ?array $pts, array $extra = []): ?array
+    {
+        return $pts === null ? null : array_merge(['n' => $name, 'c' => $color, 'd' => $pts], $extra);
+    }
+
+    private function panel(string $title, string $unit, array $series, array $extra = []): array
+    {
+        return array_merge(['title' => $title, 'u' => $unit, 'k' => 'line', 'dg' => 1, 's' => $series], $extra);
+    }
+
+    private function pStats(?array $pts): array
+    {
+        $v = array_column($pts ?? [], 1);
+        if (count($v) === 0) {
+            return ['avg' => null, 'min' => null, 'max' => null, 'sum' => null];
+        }
+        return ['avg' => array_sum($v) / count($v), 'min' => min($v), 'max' => max($v), 'sum' => array_sum($v)];
+    }
+
+    private function onShare(?array $state, int $from, int $to): ?float
+    {
+        if (!$state || count($state) < 2) {
+            return null;
+        }
+        $on = 0;
+        for ($k = 0; $k < count($state) - 1; $k++) {
+            if ($state[$k][1] === 1) {
+                $on += max(0, min($to, $state[$k + 1][0]) - max($from, $state[$k][0]));
+            }
+        }
+        return $to > $from ? $on / ($to - $from) * 100 : null;
+    }
+
+    private function v(?float $v, int $dg, string $unit = ''): string
+    {
+        return $v === null ? '–' : $this->fmt($v, $dg) . ($unit !== '' ? ' ' . $unit : '');
+    }
+
+    private function rangeText(string $r): string
+    {
+        return ['24h' => '24 h', '7d' => '7 Tage', '30d' => '30 Tage', '12m' => '12 Monate'][$r] ?? '';
+    }
+
+    // ---------- Detailansichten ----------
+
+    private function detailAggregate(int $i, array &$ctx): array
+    {
+        $aggs = $this->getAggregates();
+        if (!isset($aggs[$i])) {
+            throw new Exception('Aggregat nicht gefunden');
+        }
+        $a = $aggs[$i];
+        $typeText = [self::TYPE_CHILLER => 'Kältemaschine', self::TYPE_PUMP => 'Pumpe', self::TYPE_FAN => 'Freikühler-Lüfter', self::TYPE_OTHER => 'Aggregat'][$a['Type']] ?? 'Aggregat';
+        $stateVid = (int) @$this->GetIDForIdent("A{$i}_State");
+        $state = $this->archState($stateVid ?: $a['VariableID'], $ctx, 'Status');
+        $cur = $this->hasIdent("A{$i}_State") ? (int) $this->GetValue("A{$i}_State") : null;
+        [$on, $fault, $locked] = $cur !== null ? $this->decodeStatus($cur) : [false, false, false];
+        $stTxt = $cur === null ? '–' : ($fault ? 'Störung' : ($on ? 'in Betrieb' : ($locked ? 'gesperrt' : 'aus')));
+        $share = $this->onShare($state, $ctx['from'], $ctx['to']);
+        $stats = [['Status', $stTxt, $fault ? 'krit' : ($on ? 'ok' : '')]];
+        $panels = [];
+        if ($a['Type'] === self::TYPE_CHILLER) {
+            $pw = $this->archOwn("A{$i}_Power", $ctx, 'Leistung') ?? $this->arch($a['PowerID'], $ctx, 'Leistung', $this->ReadPropertyFloat('ChillerPowerFactor'));
+            $panels[] = $this->panel('Elektrische Leistung', 'kW', [$this->ser('Leistung', self::C_BLUE, $pw, ['f' => 1])], ['y0' => true]);
+            $temps = [];
+            if ($a['SetpointID'] > 0) {
+                $temps[] = $this->ser('Sollwert', self::C_ORANGE, $this->arch($a['SetpointID'], $ctx, 'Sollwert', $this->ReadPropertyFloat('ChillerSetpointFactor'), true), ['dash' => 1]);
+            }
+            $temps[] = $this->ser('Vorlauf Kreis 1', self::C_BLUE, $this->arch($this->ReadPropertyInteger('SupplyTempID'), $ctx, 'Vorlauf Kreis 1'));
+            $temps[] = $this->ser('Vorlauf Kreis 2', self::C_CYAN, $this->arch($this->ReadPropertyInteger('SupplyTemp2ID'), $ctx, 'Vorlauf Kreis 2'));
+            $panels[] = $this->panel('Sollwert und Vorlauf Werkzeugkühlung', '°C', $temps);
+            $energy = $this->arch($a['CounterID'], $ctx, 'Zähler', $this->ReadPropertyFloat('ChillerCounterFactor'), false, true);
+            if ($energy !== null) {
+                $panels[] = $this->panel('Stromverbrauch je ' . ['24h' => 'Stunde', '7d' => 'Tag', '30d' => 'Tag', '12m' => 'Monat'][$ctx['range']], 'kWh', [$this->ser('Verbrauch', self::C_VIOLET, $energy)], ['k' => 'bar', 'w' => $ctx['bw'], 'dg' => 0]);
+            }
+            $ps = $this->pStats(array_values(array_filter($pw ?? [], fn ($p) => $p[1] >= $this->ReadPropertyFloat('MinChillerPower'))));
+            $stats[] = ['Leistung aktuell', $this->v($this->hasIdent("A{$i}_Power") ? (float) $this->GetValue("A{$i}_Power") : null, 1, 'kW')];
+            if ($this->hasIdent("A{$i}_Setpoint")) {
+                $stats[] = ['Sollwert', $this->v((float) $this->GetValue("A{$i}_Setpoint"), 1, '°C')];
+            }
+            $stats[] = ['Ø Leistung im Betrieb', $this->v($ps['avg'], 1, 'kW')];
+            $stats[] = ['Max. Leistung', $this->v($this->pStats($pw)['max'], 1, 'kW')];
+            if ($energy !== null) {
+                $stats[] = ['Strom ' . $this->rangeText($ctx['range']), $this->v($this->pStats($energy)['sum'] / 1000, 2, 'MWh')];
+            }
+        } else {
+            if ($a['PowerID'] > 0) {
+                $panels[] = $this->panel('Leistung', 'kW', [$this->ser('Leistung', self::C_BLUE, $this->archOwn("A{$i}_Power", $ctx, 'Leistung'))], ['y0' => true]);
+            }
+        }
+        array_unshift($panels, $this->panel('Betriebszustand', '', [$this->ser('Zustand', self::C_GREEN, $state)], ['k' => 'state']));
+        $stats[] = ['Einschaltdauer ' . $this->rangeText($ctx['range']), $this->v($share, 0, '%')];
+        foreach ([["A{$i}_HoursToday", 'Laufzeit heute', 'h', 1], ["A{$i}_Hours", 'Betriebsstunden', 'h', 0], ["A{$i}_StartsToday", 'Starts heute', '', 0], ["A{$i}_StartsTotal", 'Starts gesamt', '', 0]] as [$id, $lbl, $u, $dg]) {
+            if ($this->hasIdent($id)) {
+                $stats[] = [$lbl, $this->v((float) $this->GetValue($id), $dg, $u)];
+            }
+        }
+        return ['title' => $a['Name'] . ($a['Label'] !== '' ? ' · ' . $a['Label'] : ''), 'sub' => $typeText, 'stats' => $stats, 'panels' => $panels,
+            'ik' => [self::TYPE_CHILLER => 'd_chiller', self::TYPE_PUMP => 'd_pump', self::TYPE_FAN => 'd_fan'][$a['Type']] ?? 'd_agg'];
+    }
+
+    private function detailCooling(array &$ctx): array
+    {
+        $tot = $this->archOwn('CoolingPower', $ctx, 'Kälteleistung');
+        $nL = $this->ReadPropertyString('RingLeftName');
+        $nR = $this->ReadPropertyString('RingRightName');
+        $panels = [
+            $this->panel('Kälteleistung', 'kW', [
+                $this->ser('gesamt', self::C_BLUE, $tot),
+                $this->ser($nL, self::C_CYAN, $this->arch($this->ReadPropertyInteger('CoolingLeftID'), $ctx, $nL)),
+                $this->ser($nR, self::C_VIOLET, $this->arch($this->ReadPropertyInteger('CoolingRightID'), $ctx, $nR)),
+            ], ['y0' => true, 'dg' => 0]),
+            $this->panel('Durchfluss', 'm³/h', [
+                $this->ser($nL, self::C_CYAN, $this->arch($this->ReadPropertyInteger('FlowLeftID'), $ctx, 'Durchfluss links')),
+                $this->ser($nR, self::C_VIOLET, $this->arch($this->ReadPropertyInteger('FlowRightID'), $ctx, 'Durchfluss rechts')),
+            ]),
+            $this->panel('Spreizung ΔT', 'K', [
+                $this->ser($nL, self::C_CYAN, $this->arch($this->ReadPropertyInteger('DeltaTLeftID'), $ctx, 'ΔT links')),
+                $this->ser($nR, self::C_VIOLET, $this->arch($this->ReadPropertyInteger('DeltaTRightID'), $ctx, 'ΔT rechts')),
+            ], ['dg' => 2]),
+        ];
+        $s = $this->pStats($tot);
+        $hours = ($ctx['to'] - $ctx['from']) / 3600;
+        return ['title' => 'Kälteleistung', 'sub' => 'Werkzeugkühlung · Kreis 1 und 2', 'panels' => $panels, 'stats' => [
+            ['aktuell', $this->v((float) $this->GetValue('CoolingPower'), 0, 'kW')],
+            ['Ø ' . $this->rangeText($ctx['range']), $this->v($s['avg'], 0, 'kW')],
+            ['Maximum', $this->v($s['max'], 0, 'kW')],
+            ['Kälteenergie', $this->v($s['avg'] !== null ? $s['avg'] * $hours / 1000 : null, 1, 'MWh')],
+            ['Kälte heute', $this->v((float) $this->GetValue('CoolToday') / 1000, 2, 'MWh')],
+        ]];
+    }
+
+    /** Tageswerte aus der Historie (inkl. laufendem Tag), optional zu Monaten zusammengefasst. */
+    private function historySeries(array $ctx, bool $monthly): array
+    {
+        $rows = $this->loadHistory();
+        $today = json_decode($this->ReadAttributeString('Today'), true);
+        if (is_array($today) && isset($today['d'])) {
+            $rows[] = $this->dayRecord($today, $this->readScaled('EnergyCounterID', 'EnergyCounterFactor'), time(), false);
+        }
+        $from = date('Y-m-d', $ctx['from']);
+        $agg = [];
+        foreach ($rows as $r) {
+            if ($r['d'] < $from) {
+                continue;
+            }
+            $k = $monthly ? substr($r['d'], 0, 7) . '-01' : $r['d'];
+            $a = $agg[$k] ?? ['el' => 0.0, 'ela' => 0.0, 'eln' => 0.0, 'th' => 0.0, 'cdd' => 0.0, 'n' => 0, 'hasA' => false];
+            $a['el'] += (float) ($r['el'] ?? 0);
+            $a['ela'] += (float) ($r['ela'] ?? 0);
+            $a['eln'] += (float) ($r['eln'] ?? 0);
+            $a['th'] += (float) ($r['th'] ?? 0);
+            $a['cdd'] += (float) ($r['cdd'] ?? 0);
+            $a['hasA'] = $a['hasA'] || ($r['ela'] ?? null) !== null;
+            $a['n']++;
+            $agg[$k] = $a;
+        }
+        ksort($agg);
+        return $agg;
+    }
+
+    private function detailEER(array &$ctx): array
+    {
+        $panels = [];
+        if (in_array($ctx['range'], ['24h', '7d'], true)) {
+            $panels[] = $this->panel('EER (gleitend 15 min)', '', [
+                $this->ser('EER Erzeugung', self::C_GREEN, $this->archOwn('EERGen15', $ctx, 'EER Erzeugung')),
+                $this->ser('System-EER', self::C_ORANGE, $this->archOwn('EERSys15', $ctx, 'System-EER')),
+            ], ['dg' => 2, 'ref' => [['v' => $this->ReadPropertyFloat('SysThresholdOk'), 'n' => 'Ziel System-EER', 'c' => self::C_ORANGE]]]);
+            $panels[] = $this->panel('Leistung', 'kW', [
+                $this->ser('Kälte', self::C_BLUE, $this->archOwn('CoolingPower', $ctx, 'Kälteleistung')),
+                $this->ser('Strom gesamt', self::C_RED, $this->archOwn('ElectricPower', $ctx, 'Strom gesamt')),
+                $this->ser('Strom Kältemaschinen', self::C_VIOLET, $this->archOwn('ElectricPowerGen', $ctx, 'Strom Kältemaschinen')),
+            ], ['y0' => true, 'dg' => 0]);
+        } else {
+            $monthly = $ctx['range'] === '12m';
+            $h = $this->historySeries($ctx, $monthly);
+            $gen = $sys = $el = $th = [];
+            foreach ($h as $d => $a) {
+                $ts = strtotime($d);
+                $gen[] = [$ts, $a['hasA'] && $a['ela'] > 0 ? round($a['th'] / $a['ela'], 2) : null];
+                $sys[] = [$ts, $a['el'] > 0 ? round($a['th'] / $a['el'], 2) : null];
+                $el[] = [$ts, round($a['el'] / 1000, 2)];
+                $th[] = [$ts, round($a['th'] / 1000, 2)];
+            }
+            $w = $monthly ? 2629800 : 86400;
+            $panels[] = $this->panel('EER je ' . ($monthly ? 'Monat' : 'Tag'), '', [$this->ser('EER Erzeugung', self::C_GREEN, $gen), $this->ser('System-EER', self::C_ORANGE, $sys)], ['k' => 'bar', 'w' => $w, 'dg' => 2]);
+            $panels[] = $this->panel('Energie je ' . ($monthly ? 'Monat' : 'Tag'), 'MWh', [$this->ser('Kälte', self::C_BLUE, $th), $this->ser('Strom', self::C_RED, $el)], ['k' => 'bar', 'w' => $w, 'dg' => 1]);
+        }
+        return ['title' => 'Effizienz (EER)', 'sub' => 'EER Erzeugung = Kälte / Strom Kältemaschinen · System-EER inkl. Pumpen + Steuerung', 'panels' => $panels, 'stats' => [
+            ['EER Erzeugung aktuell', $this->v((float) $this->GetValue('EERGen'), 2)],
+            ['System-EER aktuell', $this->v((float) $this->GetValue('EER'), 2)],
+            ['EER Erzeugung Monat', $this->v((float) $this->GetValue('EERGenMonth'), 2)],
+            ['System-EER Monat', $this->v((float) $this->GetValue('EERMonth'), 2)],
+            ['System-EER 12 Monate', $this->v((float) $this->GetValue('EERSys12M'), 2)],
+            ['Anteil Pumpen Monat', $this->v((float) $this->GetValue('AuxShareMonth'), 1, '%')],
+        ]];
+    }
+
+    private function detailISO(array &$ctx): array
+    {
+        $monthly = $ctx['range'] === '12m';
+        $h = $this->historySeries($ctx, $monthly);
+        [$ba, $bb, $bc, $active] = $this->baseline();
+        $ela = $eln = $th = $sec = $exp = $cus = [];
+        $cum = 0.0;
+        foreach ($h as $d => $a) {
+            $ts = strtotime($d);
+            $ela[] = [$ts, round($a['ela'] / 1000, 2)];
+            $eln[] = [$ts, round($a['eln'] / 1000, 2)];
+            $th[] = [$ts, round($a['th'] / 1000, 2)];
+            $sec[] = [$ts, $a['th'] > 0 ? round($a['el'] / $a['th'] * 1000, 1) : null];
+            if ($active && $a['th'] > 0) {
+                $e = $ba * $a['n'] + $bb * $a['th'] + $bc * $a['cdd'];
+                $exp[] = [$ts, round($e / $a['th'] * 1000, 1)];
+                $cum += $a['el'] - $e;
+                $cus[] = [$ts, round($cum / 1000, 2)];
+            }
+        }
+        $w = $monthly ? 2629800 : 86400;
+        $per = $monthly ? 'Monat' : 'Tag';
+        $panels = [
+            $this->panel("Strom je $per", 'MWh', [$this->ser('Kältemaschinen', self::C_VIOLET, $ela), $this->ser('Pumpen + Steuerung', self::C_BLUE, $eln)], ['k' => 'bar', 'w' => $w, 'stack' => 1]),
+            $this->panel("Kälteenergie je $per", 'MWh', [$this->ser('Kälte', self::C_CYAN, $th)], ['k' => 'bar', 'w' => $w]),
+            $this->panel('Spezifischer Strom (EnPI)', 'kWh/MWh', [$this->ser('Ist', self::C_RED, $sec), $active ? $this->ser('Baseline', self::C_GREY, $exp, ['dash' => 1]) : null], ['dg' => 0]),
+        ];
+        if ($active) {
+            $panels[] = $this->panel('CUSUM (Ist − Baseline, kumuliert)', 'MWh', [$this->ser('CUSUM', self::C_ORANGE, $cus)], ['dg' => 2, 'ref' => [['v' => 0, 'n' => '', 'c' => self::C_GREY]]]);
+        }
+        $m = (float) $this->GetValue('SECMonth');
+        $stats = [
+            ['kWh/MWh Monat', $this->v($m, 0)],
+            ['Baseline-Abweichung Monat', $active ? $this->v((float) $this->GetValue('BaselineDeviationMonth'), 1, '%') : 'keine Baseline'],
+            ['CUSUM', $active ? $this->v((float) $this->GetValue('CUSUM') / 1000, 2, 'MWh') : '–'],
+            ['Baseline', $active ? sprintf('a %s · b %s · c %s', $this->fmt($ba, 0), $this->fmt($bb, 3), $this->fmt($bc, 1)) : '–'],
+            ['R² / Tage', $active ? $this->fmt($this->ReadPropertyFloat('BaselineR2'), 3) . ' / ' . $this->ReadPropertyInteger('BaselineN') : '–'],
+            ['Freikühlung Monat', $this->v((float) $this->GetValue('FreeCoolShareMonth'), 1, '%')],
+        ];
+        return ['title' => 'ISO 50001 – Energieleistung', 'sub' => 'Baseline ' . $this->ReadPropertyString('BaselineFrom') . ' bis ' . $this->ReadPropertyString('BaselineTo') . ' · E = a + b·Kälte + c·Kühlgradtage', 'panels' => $panels, 'stats' => $stats];
+    }
+
+    private function detailEMU(array &$ctx): array
+    {
+        $panels = [
+            $this->panel('Wirkleistung Pumpen + Steuerung', 'kW', [$this->ser('Wirkleistung', self::C_BLUE, $this->archOwn('ElectricPowerAux', $ctx, 'Wirkleistung'))], ['y0' => true]),
+            $this->panel('Pumpen und Lüfter in Betrieb', 'Anzahl', [
+                $this->ser('Pumpen', self::C_GREEN, $this->archOwn('PumpsRunning', $ctx, 'Pumpen in Betrieb')),
+                $this->ser('Lüfter', self::C_CYAN, $this->archOwn('FansRunning', $ctx, 'Lüfter in Betrieb')),
+            ], ['y0' => true, 'dg' => 0]),
+            $this->panel('Netzqualität', '', [
+                $this->ser('cos φ', self::C_VIOLET, $this->archOwn('PowerFactorAvg', $ctx, 'cos φ')),
+            ], ['dg' => 3]),
+            $this->panel('Unsymmetrie', '%', [
+                $this->ser('Spannung', self::C_ORANGE, $this->archOwn('VoltageImbalance', $ctx, 'Spannungsunsymmetrie')),
+                $this->ser('Strom', self::C_RED, $this->archOwn('CurrentImbalance', $ctx, 'Stromunsymmetrie')),
+            ], ['dg' => 1]),
+        ];
+        $s = $this->pStats($panels[0]['s'][0]['d'] ?? null);
+        $stats = [
+            ['Wirkleistung aktuell', $this->v((float) $this->GetValue('ElectricPowerAux'), 1, 'kW')],
+            ['Ø ' . $this->rangeText($ctx['range']), $this->v($s['avg'], 1, 'kW')],
+            ['Maximum', $this->v($s['max'], 1, 'kW')],
+            ['Pumpen in Betrieb', $this->v((float) $this->GetValue('PumpsRunning'), 0)],
+            ['cos φ', $this->v((float) $this->GetValue('PowerFactorAvg'), 3)],
+            ['Anteil am Strom Monat', $this->v((float) $this->GetValue('AuxShareMonth'), 1, '%')],
+        ];
+        foreach (['VoltageL1ID' => 'U L1', 'VoltageL2ID' => 'U L2', 'VoltageL3ID' => 'U L3'] as $p => $lbl) {
+            $stats[] = [$lbl, $this->v($this->read($p), 1, 'V')];
+        }
+        return ['title' => 'Pumpen + Steuerung (EMU)', 'sub' => 'Nebenverbraucher der Kälteanlage', 'panels' => $panels, 'stats' => $stats];
+    }
+
+    private function detailFreeCooling(array &$ctx): array
+    {
+        $rl = [];
+        $colors = [self::C_CYAN, self::C_VIOLET, self::C_BLUE];
+        $k = 0;
+        foreach ($this->getLoops() as $i => $l) {
+            if (stripos($l['Name'], 'Freikühler') === false || !$this->hasIdent("LOOP{$i}_Setpoint")) {
+                continue;
+            }
+            $rl[] = $this->ser($l['Name'], $colors[$k % 3], $this->arch($l['ActualID'], $ctx, $l['Name']));
+            $rl[] = $this->ser('Soll ' . $l['Name'], $colors[$k % 3], $this->archOwn("LOOP{$i}_Setpoint", $ctx, 'Sollwert ' . $l['Name']), ['dash' => 1]);
+            $k++;
+        }
+        $panels = [
+            $this->panel('Lüfter in Betrieb', 'Anzahl', [
+                $this->ser('Freikühler PCD21', self::C_CYAN, $this->arch($this->ReadPropertyInteger('FreeCoolerFans1ID'), $ctx, 'Lüfter PCD21')),
+                $this->ser('Freikühler PCD22', self::C_VIOLET, $this->arch($this->ReadPropertyInteger('FreeCoolerFans2ID'), $ctx, 'Lüfter PCD22')),
+            ], ['y0' => true, 'dg' => 0]),
+            $this->panel('Rücklauf Freikühler', '°C', $rl),
+            $this->panel('Außentemperatur', '°C', [$this->ser('außen', self::C_AMBER, $this->arch($this->ReadPropertyInteger('OutdoorTempID'), $ctx, 'Außentemperatur'))],
+                ['ref' => [['v' => $this->ReadPropertyFloat('CDDBase'), 'n' => 'Basis Kühlgradtage', 'c' => self::C_GREY]]]),
+        ];
+        return ['title' => 'Freikühler', 'sub' => 'Lüfter, Rücklauf und Außentemperatur', 'panels' => $panels, 'stats' => [
+            ['Lüfter in Betrieb', $this->v((float) $this->GetValue('FansRunning'), 0)],
+            ['Außentemperatur', $this->v($this->read('OutdoorTempID'), 1, '°C')],
+            ['Lüfterlaufzeit heute', $this->v((float) $this->GetValue('FanHoursToday'), 1, 'h')],
+            ['Freikühlung Monat', $this->v((float) $this->GetValue('FreeCoolShareMonth'), 1, '%')],
+            ['Freikühlbetrieb Monat', $this->v((float) $this->GetValue('FreeCoolHoursMonth'), 0, 'h')],
+            ['Lüfter je MWh Kälte', $this->v((float) $this->GetValue('FanHoursPerMWhMonth'), 2, 'h/MWh')],
+        ]];
+    }
+
+    private function detailLoop(int $i, array &$ctx): array
+    {
+        $loops = $this->getLoops();
+        if (!isset($loops[$i]) || !$this->hasIdent("LOOP{$i}_Setpoint")) {
+            throw new Exception('Regelkreis nicht gefunden');
+        }
+        $l = $loops[$i];
+        $dev = $this->archOwn("LOOP{$i}_Deviation", $ctx, 'Abweichung');
+        $tol = $l['Tolerance'];
+        $panels = [
+            $this->panel('Ist und Soll', '°C', [
+                $this->ser('Ist', self::C_BLUE, $this->arch($l['ActualID'], $ctx, 'Istwert')),
+                $this->ser('Soll', self::C_ORANGE, $this->archOwn("LOOP{$i}_Setpoint", $ctx, 'Sollwert'), ['dash' => 1]),
+            ]),
+            $this->panel('Regelabweichung', 'K', [$this->ser('Abweichung', self::C_VIOLET, $dev)],
+                ['ref' => $tol > 0 ? [['v' => $tol, 'n' => '+Toleranz', 'c' => self::C_ORANGE], ['v' => -$tol, 'n' => '−Toleranz', 'c' => self::C_ORANGE], ['v' => 0, 'n' => '', 'c' => self::C_GREY]] : [['v' => 0, 'n' => '', 'c' => self::C_GREY]]]),
+        ];
+        $vals = array_column($dev ?? [], 1);
+        $abs = array_map('abs', $vals);
+        $out = $tol > 0 && count($vals) ? count(array_filter($abs, static fn ($x) => $x > $tol)) / count($vals) * 100 : null;
+        return ['title' => $l['Name'], 'sub' => 'Regelkreis · Toleranz ±' . $this->fmt($tol, 1) . ' K, Meldung nach ' . $l['Minutes'] . ' min', 'panels' => $panels, 'stats' => [
+            ['Istwert', $this->v($this->readID($l['ActualID']), 1, '°C')],
+            ['Sollwert', $this->v((float) $this->GetValue("LOOP{$i}_Setpoint"), 1, '°C')],
+            ['Abweichung', $this->v((float) $this->GetValue("LOOP{$i}_Deviation"), 1, 'K')],
+            ['Ø |Abweichung|', $this->v(count($abs) ? array_sum($abs) / count($abs) : null, 2, 'K')],
+            ['Max. |Abweichung|', $this->v(count($abs) ? max($abs) : null, 2, 'K')],
+            ['außerhalb Toleranz', $this->v($out, 0, '%')],
+        ]];
+    }
+
+    private function detailActuator(int $i, array &$ctx): array
+    {
+        $acts = $this->getActuators();
+        if (!isset($acts[$i]) || !$this->hasIdent("ACT{$i}_Value")) {
+            throw new Exception('Stellglied nicht gefunden');
+        }
+        $a = $acts[$i];
+        $pts = $this->archOwn("ACT{$i}_Value", $ctx, 'Stellwert');
+        $vals = array_column($pts ?? [], 1);
+        $sat = $a['Threshold'] > 0 && count($vals) ? count(array_filter($vals, static fn ($x) => $x >= $a['Threshold'])) / count($vals) * 100 : null;
+        $panels = [$this->panel('Stellwert', '%', [$this->ser('Stellwert', self::C_BLUE, $pts)],
+            ['y0' => true, 'ymax' => 100, 'ref' => $a['Threshold'] > 0 ? [['v' => $a['Threshold'], 'n' => 'Anschlag', 'c' => self::C_ORANGE]] : []])];
+        if (stripos($a['Name'], 'Druck') !== false) {
+            $panels[] = $this->pressurePanel($ctx);
+        }
+        $s = $this->pStats($pts);
+        return ['title' => $a['Name'], 'sub' => 'Stellglied · Meldung nach ' . $a['Minutes'] . ' min ab ' . $this->fmt($a['Threshold'], 1) . ' %', 'panels' => $panels, 'stats' => [
+            ['aktuell', $this->v((float) $this->GetValue("ACT{$i}_Value"), 1, '%')],
+            ['Ø ' . $this->rangeText($ctx['range']), $this->v($s['avg'], 1, '%')],
+            ['Minimum', $this->v($s['min'], 1, '%')],
+            ['Maximum', $this->v($s['max'], 1, '%')],
+            ['Zeit am Anschlag', $this->v($sat, 0, '%')],
+        ]];
+    }
+
+    private function pressurePanel(array &$ctx): array
+    {
+        return $this->panel('Druck Werkzeugkühlung', 'bar', [
+            $this->ser('Druck', self::C_GREEN, $this->arch($this->ReadPropertyInteger('SupplyPressureID'), $ctx, 'Druck')),
+            $this->ser('Sollwert', self::C_ORANGE, $this->arch($this->ReadPropertyInteger('PressureSetpointID'), $ctx, 'Sollwert Druck', $this->ReadPropertyFloat('PressureSetpointFactor'), true), ['dash' => 1]),
+        ], ['dg' => 2]);
+    }
+
+    private function detailPressure(array &$ctx): array
+    {
+        $panels = [$this->pressurePanel($ctx)];
+        $actKey = null;
+        foreach ($this->getActuators() as $i => $a) {
+            if (stripos($a['Name'], 'Druck') !== false && $this->hasIdent("ACT{$i}_Value")) {
+                $panels[] = $this->panel('Stellwert Frequenzumrichter (Druckregler)', '%', [$this->ser('Stellwert', self::C_BLUE, $this->archOwn("ACT{$i}_Value", $ctx, 'Stellwert'))], ['y0' => true, 'ymax' => 100]);
+                $actKey = $i;
+                break;
+            }
+        }
+        $wk = [];
+        $colors = [self::C_GREEN, self::C_CYAN, self::C_VIOLET];
+        foreach ($this->getAggregates() as $i => $a) {
+            if ($a['Type'] === self::TYPE_PUMP && preg_match('/PCC3\d/', $a['Name']) && count($wk) < 3) {
+                $wk[] = $this->panel('Pumpe ' . (preg_match('/\b(P\d{3}|PCC\d{2}[-_.]?\w*)/', $a['Name'], $m) ? $m[1] : $a['Name']), '', [$this->ser('Zustand', $colors[count($wk)], $this->archState((int) @$this->GetIDForIdent("A{$i}_State"), $ctx, $a['Name']))], ['k' => 'state']);
+            }
+        }
+        $panels = array_merge($panels, $wk);
+        $sp = $this->read('PressureSetpointID');
+        return ['title' => 'Werkzeugkühlung · Druck und Pumpen', 'sub' => 'Pumpen mit Frequenzumrichter, gemeinsamer Stellwert des Druckreglers', 'panels' => $panels, 'stats' => [
+            ['Druck', $this->v($this->read('SupplyPressureID'), 2, 'bar')],
+            ['Sollwert', $this->v($sp !== null ? $this->scaleRaw($this->ReadPropertyInteger('PressureSetpointID'), $sp, $this->ReadPropertyFloat('PressureSetpointFactor')) : null, 2, 'bar')],
+            ['Abweichung', $this->v((float) $this->GetValue('PressureDeviation'), 2, 'bar')],
+            ['Stellwert FU', $actKey !== null ? $this->v((float) $this->GetValue("ACT{$actKey}_Value"), 1, '%') : '–'],
+        ]];
+    }
+
+    private function detailCircuit(int $n, array &$ctx): array
+    {
+        $n = $n === 2 ? 2 : 1;
+        [$vlP, $rlP, $flP, $qP] = $n === 1 ? ['SupplyTempID', 'ReturnTempID', 'FlowLeftID', 'CoolingLeftID'] : ['SupplyTemp2ID', 'ReturnTemp2ID', 'FlowRightID', 'CoolingRightID'];
+        $temps = [
+            $this->ser('Vorlauf', self::C_BLUE, $this->arch($this->ReadPropertyInteger($vlP), $ctx, 'Vorlauf')),
+            $this->ser('Rücklauf', self::C_RED, $this->arch($this->ReadPropertyInteger($rlP), $ctx, 'Rücklauf')),
+        ];
+        foreach ($this->getLoops() as $i => $l) {
+            if (stripos($l['Name'], 'Kreis ' . $n) !== false && $this->hasIdent("LOOP{$i}_Setpoint")) {
+                $temps[] = $this->ser('Sollwert Vorlauf', self::C_ORANGE, $this->archOwn("LOOP{$i}_Setpoint", $ctx, 'Sollwert'), ['dash' => 1]);
+                break;
+            }
+        }
+        $q = $this->arch($this->ReadPropertyInteger($qP), $ctx, 'Kälteleistung');
+        $panels = [
+            $this->panel('Temperaturen', '°C', $temps),
+            $this->panel('Kälteleistung', 'kW', [$this->ser('Kälteleistung', self::C_CYAN, $q)], ['y0' => true, 'dg' => 0]),
+            $this->panel('Durchfluss', 'm³/h', [$this->ser('Durchfluss', self::C_VIOLET, $this->arch($this->ReadPropertyInteger($flP), $ctx, 'Durchfluss'))]),
+        ];
+        $vl = $this->read($vlP);
+        $rl = $this->read($rlP);
+        $s = $this->pStats($q);
+        return ['title' => $n === 1 ? 'Kreis 1 · ' . $this->ReadPropertyString('RingLeftName') : 'Kreis 2 · ' . $this->ReadPropertyString('RingRightName'), 'sub' => 'Verbraucher Werkzeugkühlung', 'panels' => $panels, 'stats' => [
+            ['Vorlauf', $this->v($vl, 1, '°C')],
+            ['Rücklauf', $this->v($rl, 1, '°C')],
+            ['Spreizung', $this->v($vl !== null && $rl !== null ? $rl - $vl : null, 2, 'K')],
+            ['Durchfluss', $this->v($this->read($flP), 1, 'm³/h')],
+            ['Kälteleistung', $this->v($this->read($qP), 0, 'kW')],
+            ['Ø ' . $this->rangeText($ctx['range']), $this->v($s['avg'], 0, 'kW')],
+        ]];
+    }
+
+    private function detailTanks(array &$ctx): array
+    {
+        $lv = [];
+        $stats = [];
+        $colors = [self::C_BLUE, self::C_CYAN, self::C_VIOLET, self::C_GREEN, self::C_AMBER];
+        foreach ($this->getLimits() as $l) {
+            if (stripos($l['Name'], 'Tank') === false) {
+                continue;
+            }
+            $lv[] = $this->ser($l['Name'], $colors[count($lv) % 5], $this->arch($l['VariableID'], $ctx, $l['Name']));
+            $stats[] = [$l['Name'], $this->v($this->readID($l['VariableID']), 0, 'cm') . ($l['Min'] > 0 || $l['Max'] > 0 ? ' (' . $this->fmt($l['Min'], 0) . '–' . $this->fmt($l['Max'], 0) . ')' : '')];
+        }
+        $lv[] = $this->ser('Tank WRG PCD21', self::C_AMBER, $this->arch($this->ReadPropertyInteger('TankLevelID'), $ctx, 'Tank WRG'));
+        $stats[] = ['Tank WRG PCD21', $this->v($this->read('TankLevelID'), 0, 'cm') . ' (' . $this->fmt($this->ReadPropertyFloat('TankLevelMin'), 0) . '–' . $this->fmt($this->ReadPropertyFloat('TankLevelMax'), 0) . ')'];
+        $temps = [$this->ser('Tank WRG', self::C_AMBER, $this->arch($this->ReadPropertyInteger('TankTempID'), $ctx, 'Temperatur Tank WRG'))];
+        foreach ($this->getLoops() as $i => $l) {
+            if (stripos($l['Name'], 'Kondensation') !== false && $this->hasIdent("LOOP{$i}_Setpoint")) {
+                $temps[] = $this->ser('Tank Kondensation', self::C_RED, $this->arch($l['ActualID'], $ctx, 'Tank Kondensation'));
+            }
+        }
+        $stats[] = ['Temperatur Tank WRG', $this->v($this->read('TankTempID'), 1, '°C')];
+        return ['title' => 'Tanks', 'sub' => 'Füllstände (cm) mit Grenzwerten und Temperaturen', 'stats' => $stats, 'panels' => [
+            $this->panel('Füllstände', 'cm', $lv, ['dg' => 0]),
+            $this->panel('Temperaturen', '°C', $temps),
+        ]];
+    }
+
+    private function detailMessages(): array
+    {
+        $log = json_decode($this->ReadAttributeString('MsgLog'), true) ?: [];
+        $rows = [];
+        foreach (array_reverse($log) as $m) {
+            $rows[] = [date('d.m.Y H:i', (int) $m[0]), self::LEVEL_TEXT[(int) $m[1]] ?? '', $m[3] === 1 ? 'kommt' : 'geht', $m[2], isset($m[4]) ? $this->durText((int) $m[4]) : '', (int) $m[1]];
+        }
+        $active = [];
+        foreach (json_decode($this->ReadAttributeString('LogActive'), true) ?: [] as $a) {
+            $active[] = [self::LEVEL_TEXT[(int) $a[0]] ?? '', $a[1], 'seit ' . date('d.m. H:i', (int) $a[2])];
+        }
+        return ['title' => 'Meldungsverlauf', 'sub' => 'Kommende und gehende Meldungen (letzte 300)', 'panels' => [],
+            'stats' => [['aktive Meldungen', (string) count($active)], ['Einträge', (string) count($rows)]],
+            'active' => $active,
+            'table' => ['head' => ['Zeit', 'Stufe', 'Ereignis', 'Meldung', 'Dauer'], 'rows' => $rows]];
+    }
+
+    private function durText(int $s): string
+    {
+        if ($s < 3600) {
+            return max(1, (int) round($s / 60)) . ' min';
+        }
+        if ($s < 86400) {
+            return $this->fmt($s / 3600, 1) . ' h';
+        }
+        return $this->fmt($s / 86400, 1) . ' d';
+    }
+
+    /** Meldungsverlauf: Kommen/Gehen aller bestätigten Meldungen (Hinweis, Warnung, Störung). */
+    private function logIssues(array $confirmed, int $now): void
+    {
+        $active = json_decode($this->ReadAttributeString('LogActive'), true) ?: [];
+        $log = null;
+        foreach ($confirmed as $key => $issue) {
+            if (!isset($active[$key])) {
+                $active[$key] = [$issue[0], $issue[1], $now];
+                $log = $log ?? (json_decode($this->ReadAttributeString('MsgLog'), true) ?: []);
+                $log[] = [$now, $issue[0], $issue[1], 1];
+            }
+        }
+        foreach ($active as $key => $a) {
+            if (!isset($confirmed[$key])) {
+                $log = $log ?? (json_decode($this->ReadAttributeString('MsgLog'), true) ?: []);
+                $log[] = [$now, $a[0], $a[1], 0, $now - (int) $a[2]];
+                unset($active[$key]);
+            }
+        }
+        if ($log !== null) {
+            $this->WriteAttributeString('MsgLog', json_encode(array_slice($log, -300), JSON_UNESCAPED_UNICODE));
+        }
+        $this->writeAttrIfChanged('LogActive', json_encode($active, JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Quellvariablen archivieren, die für die Detaildiagramme gebraucht werden (nur wenn noch nicht archiviert). */
+    private function sourceLogList(): array
+    {
+        $ids = [];
+        foreach (['OutdoorTempID', 'CoolingTotalID', 'CoolingLeftID', 'CoolingRightID', 'FlowLeftID', 'FlowRightID', 'DeltaTLeftID', 'DeltaTRightID',
+            'SupplyTempID', 'ReturnTempID', 'SupplyTemp2ID', 'ReturnTemp2ID', 'SupplyPressureID', 'PressureSetpointID', 'TankLevelID', 'TankTempID',
+            'FreeCoolerFans1ID', 'FreeCoolerFans2ID'] as $p) {
+            $ids[$this->ReadPropertyInteger($p)] = 0;
+        }
+        $ids[$this->ReadPropertyInteger('EnergyCounterID')] = 1;
+        foreach ($this->getAggregates() as $a) {
+            if ($a['Type'] === self::TYPE_CHILLER) {
+                $ids[$a['PowerID']] = 0;
+                $ids[$a['SetpointID']] = 0;
+                $ids[$a['CounterID']] = 1;
+            }
+        }
+        foreach ($this->getLoops() as $l) {
+            $ids[$l['ActualID']] = 0;
+        }
+        foreach ($this->getLimits() as $l) {
+            $ids[$l['VariableID']] = 0;
+        }
+        unset($ids[0]);
+        return $ids;
+    }
+
+    /** Kachel-Grundgerüst: Ansichten in Shadow-DOM (eigene Styles), Detailfenster mit Diagrammen. */
+    private function tileShell(int $view): string
+    {
+        $init = json_encode([
+            'ov'   => (string) @$this->GetValue('Overview'),
+            'sc'   => (string) @$this->GetValue('Schema'),
+            'view' => max(0, min(2, $view)),
+        ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        $font = $this->fontCSS();
+        $tpl = (string) @file_get_contents(__DIR__ . '/tile.html');
+        return str_replace(['/*FONT*/', '"__INIT__"'], [$font, $init], $tpl);
     }
 
     // =====================================================================
@@ -3155,6 +3956,15 @@ HTML;
                 AC_SetLoggingStatus($aid, $vid, true);
                 AC_SetAggregationType($aid, $vid, $aggregation);
                 $changed = true;
+            }
+        }
+        if ($this->ReadPropertyBoolean('LogSources')) {
+            foreach ($this->sourceLogList() as $vid => $aggType) {
+                if (IPS_VariableExists($vid) && !AC_GetLoggingStatus($aid, $vid)) {
+                    AC_SetLoggingStatus($aid, $vid, true);
+                    AC_SetAggregationType($aid, $vid, $aggType);
+                    $changed = true;
+                }
             }
         }
         if ($changed) {
