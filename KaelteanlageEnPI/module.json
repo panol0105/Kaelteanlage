@@ -1,0 +1,15 @@
+{
+    "id": "{B336E276-BD06-47FA-B15B-308D0BBC603B}",
+    "name": "KaelteanlageEnPI",
+    "type": 3,
+    "vendor": "",
+    "aliases": [
+        "Kälteanlage EnPI Stromanteil",
+        "EnPI Kühlung (SEU)"
+    ],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "KEP",
+    "url": ""
+}

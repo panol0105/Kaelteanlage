@@ -1,0 +1,387 @@
+{
+    "elements": [
+        {
+            "type": "Label",
+            "caption": "Energieleistungskennzahl Kühlung (SEU): Stromverbrauch der Kälteerzeugung und Anteil am Gesamtstrom je Monat. Bis 2025 aus dem Energiebericht (Historie), danach automatisch fortgeführt."
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Datenquellen",
+            "expanded": true,
+            "items": [
+                {
+                    "type": "Select",
+                    "name": "SourceMode",
+                    "caption": "Quelle Strom Kälte",
+                    "width": "500px",
+                    "options": [
+                        {
+                            "caption": "Kälteanlage Auswertung (Tageshistorie: Kältemaschinen + Pumpen/Steuerung)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "Zählervariable (Archiv)",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "type": "SelectInstance",
+                    "name": "SourceID",
+                    "caption": "Kälteanlage Auswertung (leer = erste gefundene)",
+                    "width": "500px",
+                    "validModules": [
+                        "{F47CC371-CE7C-4FEB-8110-B63A69CA6C3D}"
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectVariable",
+                            "name": "ConsumptionVariableID",
+                            "caption": "Zähler Strom Kälte (nur bei Quelle Zählervariable)",
+                            "width": "420px"
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "ConsumptionFactor",
+                            "caption": "Faktor → kWh (Wh: 0,001)",
+                            "digits": 4
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectVariable",
+                            "name": "TotalVariableID",
+                            "caption": "Zähler Gesamtstrom (Bezugsbasis für den Anteil)",
+                            "width": "420px"
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "TotalFactor",
+                            "caption": "Faktor → kWh (Wh: 0,001)",
+                            "digits": 4
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Zähler müssen archiviert sein (Aggregation „Zähler“). Ohne Zähler-Aggregation wird Max − Min je Monat verwendet."
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "NumberSpinner",
+                            "name": "StartYear",
+                            "caption": "Erstes Jahr",
+                            "minimum": 2000,
+                            "maximum": 2100
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "EndYear",
+                            "caption": "Letztes Jahr (0 = aktuelles)",
+                            "minimum": 0,
+                            "maximum": 2100
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "ArchiveStartYear",
+                            "caption": "Fortführung ab Jahr",
+                            "minimum": 2000,
+                            "maximum": 2100
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "UpdateInterval",
+                    "caption": "Aktualisierung",
+                    "suffix": "min",
+                    "minimum": 0
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "AutoFreeze",
+                    "caption": "Abgeschlossene Monate automatisch in die Historie übernehmen (am 2. des Folgemonats)"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Historie (Vorrang vor Auswertung/Archiv)",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Vorbelegt mit 2020–2025 aus dem Energiebericht (Tabelle 14). Monat „Gesamt (Jahr)“ überschreibt die Jahresspalte. Anteil 0 = aus Gesamtstrom berechnen."
+                },
+                {
+                    "type": "List",
+                    "name": "ManualValues",
+                    "caption": "Monatswerte",
+                    "rowCount": 14,
+                    "add": true,
+                    "delete": true,
+                    "sort": {
+                        "column": "Year",
+                        "direction": "ascending"
+                    },
+                    "columns": [
+                        {
+                            "caption": "Jahr",
+                            "name": "Year",
+                            "width": "100px",
+                            "add": 2026,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 2000,
+                                "maximum": 2100
+                            }
+                        },
+                        {
+                            "caption": "Monat",
+                            "name": "Month",
+                            "width": "160px",
+                            "add": 1,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Gesamt (Jahr)",
+                                        "value": 0
+                                    },
+                                    {
+                                        "caption": "Januar",
+                                        "value": 1
+                                    },
+                                    {
+                                        "caption": "Februar",
+                                        "value": 2
+                                    },
+                                    {
+                                        "caption": "März",
+                                        "value": 3
+                                    },
+                                    {
+                                        "caption": "April",
+                                        "value": 4
+                                    },
+                                    {
+                                        "caption": "Mai",
+                                        "value": 5
+                                    },
+                                    {
+                                        "caption": "Juni",
+                                        "value": 6
+                                    },
+                                    {
+                                        "caption": "Juli",
+                                        "value": 7
+                                    },
+                                    {
+                                        "caption": "August",
+                                        "value": 8
+                                    },
+                                    {
+                                        "caption": "September",
+                                        "value": 9
+                                    },
+                                    {
+                                        "caption": "Oktober",
+                                        "value": 10
+                                    },
+                                    {
+                                        "caption": "November",
+                                        "value": 11
+                                    },
+                                    {
+                                        "caption": "Dezember",
+                                        "value": 12
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "caption": "Strom Kälte (kWh)",
+                            "name": "Consumption",
+                            "width": "180px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1,
+                                "minimum": 0,
+                                "suffix": " kWh"
+                            }
+                        },
+                        {
+                            "caption": "Anteil (%)",
+                            "name": "Share",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 3,
+                                "minimum": 0,
+                                "maximum": 100,
+                                "suffix": " %"
+                            }
+                        }
+                    ],
+                    "values": []
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Kachel",
+            "items": [
+                {
+                    "type": "ValidationTextBox",
+                    "name": "TileTitle",
+                    "caption": "Überschrift",
+                    "width": "400px"
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowKPIs",
+                            "caption": "Kennzahlen"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowTrend",
+                            "caption": "Jahresentwicklung"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowAssessment",
+                            "caption": "Bewertung"
+                        }
+                    ]
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "Assessment",
+                    "caption": "Bewertung (Text)",
+                    "multiline": true,
+                    "width": "640px"
+                },
+                {
+                    "type": "Select",
+                    "name": "ScaleMode",
+                    "caption": "Farbskala Anteil",
+                    "options": [
+                        {
+                            "caption": "Monate und Gesamtspalte getrennt (wie im Bericht)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "Gemeinsam für alle Werte",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "LowIsGood",
+                    "caption": "Niedriger Anteil = gut (grün)"
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorLow",
+                            "caption": "Farbe niedrig"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorMid",
+                            "caption": "Farbe Median"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorHigh",
+                            "caption": "Farbe hoch"
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "Select",
+                            "name": "FontMode",
+                            "caption": "Schrift Poppins",
+                            "options": [
+                                {
+                                    "caption": "Google Fonts",
+                                    "value": 0
+                                },
+                                {
+                                    "caption": "Lokal (Symcon-Webserver)",
+                                    "value": 1
+                                }
+                            ]
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "FontPath",
+                            "caption": "Pfad lokale Schrift"
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "CreateKPIVariables",
+                    "caption": "Kennzahl-Variablen anlegen (Strom und Anteil laufendes Jahr, Anteil Vormonat)"
+                }
+            ]
+        }
+    ],
+    "actions": [
+        {
+            "type": "Button",
+            "caption": "Jetzt aktualisieren",
+            "onClick": "KEP_Update($id);"
+        },
+        {
+            "type": "Button",
+            "caption": "Abgeschlossene Monate in Historie übernehmen",
+            "onClick": "echo KEP_FreezeCompletedMonths($id);"
+        },
+        {
+            "type": "Label",
+            "caption": "Kachel: Instanz in die Kachel-Visualisierung ziehen (Symcon ≥ 7.1). WebFront/HTML-Box: Variable „EnPI Kühlung Übersicht“."
+        }
+    ],
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "EnPI aktiv"
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "Keine Instanz „Kälteanlage Auswertung“ gefunden – Quelle Strom Kälte fehlt"
+        },
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "Zähler Strom Kälte fehlt oder wird nicht archiviert"
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "Zähler Gesamtstrom fehlt oder wird nicht archiviert – Anteil ab Fortführungsjahr nicht berechenbar"
+        }
+    ]
+}

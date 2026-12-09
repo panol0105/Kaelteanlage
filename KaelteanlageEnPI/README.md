@@ -1,0 +1,61 @@
+# Kälteanlage EnPI (KEP)
+
+Energieleistungskennzahl **Kühlung (SEU)** für das Energiemanagement nach ISO 50001:
+Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesamtstrom**
+(Energiebericht Kap. 2.9, Tabelle 14). Design wie die Kachel „Kältezentrale“ (Poppins, Kacheln, Pills, i-Buttons, Detailfenster).
+
+## Einrichten
+
+1. Instanz hinzufügen → **„Kälteanlage EnPI Stromanteil“**.
+2. **Quelle Strom Kälte**
+   - *Kälteanlage Auswertung* (Standard): Monatssummen aus der Tageshistorie der Auswertung (Strom gesamt = Kältemaschinen + Pumpen/Steuerung).
+     Leer gelassen wird die erste gefundene Instanz „Kälteanlage Auswertung“ verwendet.
+   - *Zählervariable*: archivierter kWh-Zähler (Faktor 0,001 bei Wh, z. B. Janitza).
+3. **Zähler Gesamtstrom** auswählen – Bezugsbasis für den Anteil (archiviert, Aggregation „Zähler“; Faktor wie oben).
+4. Instanz in die **Kachel-Visualisierung** ziehen (Symcon ≥ 7.1). Für WebFront/HTML-Box: Variable **„EnPI Kühlung Übersicht“**.
+
+> Bitte prüfen, ob „Strom Kälte“ im Energiebericht dieselbe Abgrenzung hat wie die Auswertung (Kältemaschinen + Pumpen + Steuerung).
+> Falls nicht, die Quelle auf den passenden Zähler umstellen.
+
+## Datenlogik
+
+| Zeitraum | Quelle |
+|---|---|
+| 2020–2025 | **Historie** in der Instanz, vorbelegt mit den Werten aus dem Energiebericht |
+| ab *Fortführung ab Jahr* (2026) | Auswertung bzw. Zähler, Anteil = Strom Kälte / Gesamtstrom |
+
+- Einträge in der Historie haben immer **Vorrang**, damit lassen sich Monate korrigieren.
+- Monat **„Gesamt (Jahr)“** überschreibt die Jahresspalte. So bleiben die Jahressummen des Berichts exakt
+  (der Bericht hat mit ungerundeten Monatswerten summiert, z. B. 2020: 1.911.374 statt 1.911.373 kWh).
+- **Fortführung:** Am 2. jedes Monats werden alle abgeschlossenen Monate automatisch in die Historie geschrieben
+  (abschaltbar, manuell per Schaltfläche). Damit bleiben die Werte erhalten, auch wenn Archiv oder Tageshistorie (800 Tage) später kürzer werden.
+  Monate mit Lücken in der Tageshistorie werden **nicht** übernommen und in der Kachel mit * markiert, für sie wird kein Anteil berechnet.
+- Der **laufende Monat** ist kursiv/blau. Alle Vergleiche mit dem Vorjahr laufen nur über **abgeschlossene Monate** (z. B. Jan–Nov gegen Jan–Nov).
+
+## Kachel
+
+- Kopf: Überschrift, Pill „unter/über Vorjahr“, Datenquelle, Stand
+- Kennzahlen: Anteil laufendes Jahr, Strom Kälte laufendes Jahr (MWh), Anteil Vormonat gegen Vorjahresmonat, Entwicklung seit dem ersten Jahr (Prozentpunkte)
+- Tabelle **Stromverbrauch Kälte (kWh)** und Tabelle **Anteil Kälte am Gesamtstrom** mit Farbskala wie im Bericht
+  (Minimum grün, Median gelb, Maximum rot; Monate und Gesamtspalte getrennt skaliert, umstellbar)
+- Jahresentwicklung als Balken, Bewertungstext (frei änderbar)
+- **Antippen** einer Jahreszeile oder Kennzahl öffnet den Monatsverlauf: Strom je Monat und Anteil im Vergleich zum Vorjahr, mit Mouse-over-Werten und Jahreswechsel
+- **„i“** erklärt jeden Bereich in einfachen Worten
+- Smartphone: kompakte Darstellung, Tabellen horizontal scrollbar mit fester Jahresspalte
+
+## Variablen
+
+| Variable | Inhalt |
+|---|---|
+| EnPI Kühlung Übersicht | HTML-Box (ohne Buttons) |
+| Strom Kälte laufendes Jahr | kWh inkl. laufendem Monat |
+| Anteil Kälte laufendes Jahr | % |
+| Anteil Kälte Vormonat | % |
+
+## Öffentliche Funktionen
+
+```php
+KEP_Update(int $InstanzID);                              // neu berechnen
+KEP_FreezeCompletedMonths(int $InstanzID): string;       // abgeschlossene Monate in die Historie übernehmen
+KEP_GetTableData(int $InstanzID): string;                // alle Werte als JSON
+```

@@ -1,0 +1,312 @@
+<style>
+/*FONT*/
+html,body{margin:0;height:100%;background:transparent}
+#kep-root{height:100%}
+</style>
+<template id="kep-tpl"><style>
+:host{display:block;height:100%;font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;color:#1e2a3b;--bg:#ffffff;--tile:#eef3fa;--head:#eef1f6;--line:#e4e8ef;--txt:#1e2a3b;--mut:#5d6778;
+  --ok:#16a34a;--pruefen:#e8790c;--krit:#e5484d;--info:#2f6fe4;--off:#9aa3b2}
+*{box-sizing:border-box}
+.app{position:relative;height:100%;display:flex;flex-direction:column;padding-top:var(--kep-top,36px);box-sizing:border-box}
+.host{flex:1;min-height:0;overflow:auto;display:block}
+/* Detailfenster */
+.ovl{position:absolute;inset:0;background:rgba(30,42,59,.28);display:none;align-items:flex-start;justify-content:center;z-index:10;padding:52px 14px 14px;overflow:auto}
+.pn{background:#fff;border-radius:16px;width:min(1100px,100%);box-shadow:0 12px 40px rgba(30,42,59,.25);padding:16px 18px 18px;container-type:inline-size}
+.ph{display:flex;align-items:flex-start;gap:10px}
+.ph .tt{flex:1;min-width:0}
+.dt{font-size:18px;font-weight:700;letter-spacing:-.2px}
+.ds{font-size:12px;color:var(--mut);margin-top:2px}
+.dx,.di{border:0;background:#eef1f6;border-radius:50%;width:30px;height:30px;font-size:18px;line-height:30px;cursor:pointer;color:var(--mut);flex:none;padding:0}
+.di{font:italic 700 15px/30px Georgia,serif}
+.di.on{background:#e3ecfd;color:#2456b8}
+.dr{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+.rb{border:0;background:#eef1f6;color:var(--mut);font:600 12px 'Poppins',sans-serif;border-radius:999px;padding:5px 12px;cursor:pointer}
+.rb.on{background:#2f6fe4;color:#fff}
+.ib{display:none;background:#f3f7fe;border:1px solid #dbe6fb;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.55;margin-top:10px;color:#2b3a52}
+.ib b{color:var(--txt)}
+.note{font-size:11.5px;color:#9a5b00;background:#fdf6e3;border-radius:10px;padding:7px 12px;margin-top:10px}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.kc{background:var(--tile);border-radius:10px;padding:8px 12px;min-width:0}
+.kc .l{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kc .v{font-size:15px;font-weight:700;margin-top:1px}
+.kc.ok .v{color:var(--ok)} .kc.pruefen .v{color:var(--pruefen)}
+.cp{border:1px solid var(--line);border-radius:12px;padding:10px 12px 6px;margin-top:12px;position:relative}
+.cph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-bottom:4px}
+.cpt{font-size:13px;font-weight:600;flex:1 1 auto}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--mut)}
+.lg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.lg i.dash{background-image:linear-gradient(90deg,#fff 40%,transparent 40%);background-size:5px 3px}
+.ch{width:100%;display:block;touch-action:pan-y}
+.ch text{font-size:10px;fill:var(--mut);font-family:inherit}
+.ch .gl{stroke:#edf0f5} .ch .ax{stroke:#d5dbe4}
+.tip{position:absolute;pointer-events:none;background:#1e2a3b;color:#fff;border-radius:8px;padding:6px 9px;font-size:11px;line-height:1.5;white-space:nowrap;z-index:2;display:none}
+.tip b{font-weight:600}
+.tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.ld{padding:40px 0;text-align:center;color:var(--mut);font-size:13px}
+/* Info-Popover */
+.pop{display:none;position:absolute;z-index:20;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(30,42,59,.25);padding:12px 14px;font-size:12.5px;line-height:1.55;max-width:min(360px,calc(100% - 20px));color:#2b3a52}
+.pop .pt{font-weight:700;font-size:13px;margin-bottom:4px;color:var(--txt);padding-right:22px}
+.pop .pc{position:absolute;right:8px;top:6px;border:0;background:none;font-size:17px;color:var(--mut);cursor:pointer}
+@container (max-width:560px){
+  .pn{padding:12px}
+  .dt{font-size:15px}
+  .kp{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kc .v{font-size:13.5px}
+}
+@media (max-width:560px){.ovl{padding:44px 0 0}.pn{border-radius:14px 14px 0 0;min-height:100%}}
+.dx:hover{background:#e3ecfd;color:#2456b8}
+.jerr{position:absolute;left:8px;bottom:8px;right:8px;background:#fde4e4;color:#c0262c;font-size:11px;border-radius:8px;padding:6px 10px;z-index:30;display:none}
+</style>
+<div class="app" id="app">
+  <div class="host" id="h-ov"></div>
+  <div class="ovl" id="ovl">
+    <div class="pn" role="dialog" aria-modal="true">
+      <div class="ph">
+        <div class="tt"><div class="dt" id="dt"></div><div class="ds" id="ds"></div></div>
+        <button type="button" class="di" id="di" title="Erklärung">i</button>
+        <button type="button" class="dx" id="dx" title="Schließen">×</button>
+      </div>
+      <div class="ib" id="dib"></div>
+      <div class="dr" id="dr"></div>
+      <div id="db"></div>
+    </div>
+  </div>
+  <div class="pop" id="pop"><button type="button" class="pc" id="pc">×</button><div class="pt" id="ptt"></div><div id="ptx"></div></div>
+  <div class="jerr" id="jerr"></div>
+</div>
+</template>
+<div id="kep-root"></div>
+<script>
+// von Symcon aufgerufen (UpdateVisualizationValue) – Nachrichten vor dem Start puffern
+function handleMessage(data) { if (window.__kepHandle) { window.__kepHandle(data); } else { (window.__kepQueue = window.__kepQueue || []).push(data); } }
+</script>
+<script>
+(function () {
+  var INIT = "__INIT__";
+  var DATA = INIT.data || {years: {}};
+
+  // Erklärungen in einfachen Worten (Info-Buttons und Detailfenster)
+  var INFO = {
+    kep_overview: ['EnPI Kühlung (SEU)', 'Die Kälteerzeugung ist ein <b>wesentlicher Energieverbraucher (SEU)</b> im Energiemanagement nach ISO 50001. Die Kennzahl (EnPI) ist der <b>Anteil des Kälte-Stroms am gesamten Stromverbrauch</b>. Sinkt der Anteil, wird die Kälte effizienter erzeugt. Jede Jahreszeile lässt sich antippen: Dann öffnet sich der Monatsverlauf im Vergleich zum Vorjahr.'],
+    kep_kpi: ['Kennzahlen', 'Verglichen wird immer der <b>gleiche Zeitraum</b> des Vorjahres, im laufenden Jahr also z. B. Januar bis November mit Januar bis November. <b>Pp.</b> = Prozentpunkte: 11,6 % statt 11,9 % sind −0,3 Pp. <b style="color:#16a34a">Grün</b> heißt weniger als im Vorjahr, <b style="color:#e8790c">orange</b> mehr.'],
+    kep_cons: ['Stromverbrauch Kälte', 'Der Strom, den die Kälteerzeugung je Monat gebraucht hat, in kWh. Bis 2025 stammen die Werte aus dem Energiebericht, danach aus der Auswertung der Kälteanlage bzw. dem Zähler. Der <b>laufende Monat</b> ist kursiv und blau, er wächst noch. Ein <b>*</b> heißt: Für diesen Monat fehlen Tageswerte.'],
+    kep_share: ['Anteil Kälte am Gesamtstrom', 'Wie viel Prozent des gesamten Stroms auf die Kälteerzeugung entfallen. Die Farben vergleichen alle Monate miteinander: <b style="color:#15803d">grün</b> = niedriger Anteil, <b style="color:#9a5b00">gelb</b> = Mittelwert (Median), <b style="color:#c0262c">rot</b> = hoher Anteil. Die Spalte Gesamt hat eine eigene Farbskala. Im Sommer ist der Anteil naturgemäß höher.'],
+    kep_trend: ['Jahresentwicklung', 'Der Jahresanteil für jedes Jahr als Balken. Kürzere Balken bedeuten einen geringeren Anteil der Kälte am Gesamtstrom. Das laufende Jahr zählt nur bis zum letzten Monat mit Daten.'],
+    d_year: ['So lesen Sie den Monatsverlauf', 'Oben der Stromverbrauch der Kälte je Monat, blau das gewählte Jahr, grau das Vorjahr. Darunter der Anteil am Gesamtstrom: Die gestrichelte Linie ist der Jahresanteil. Liegt die blaue Linie unter der grauen, war der Anteil niedriger als im Vorjahr. Mit den Knöpfen oben wechseln Sie das Jahr.']
+  };
+
+  var host = document.getElementById('kep-root');
+  var R = host.attachShadow({mode: 'open'});
+  R.appendChild(document.getElementById('kep-tpl').content.cloneNode(true));
+  var $ = function (id) { return R.getElementById(id); };
+  function vis(el, on, d) { el.style.display = on ? (d || 'block') : 'none'; }
+  function isVis(el) { return el.style.display !== 'none' && el.style.display !== ''; }
+  window.addEventListener('error', function (e) { var j = $('jerr'); if (j) { j.textContent = 'Kachel-Fehler: ' + (e.message || e); vis(j, true); } });
+
+  var ADD = '<style>.dbtn,.ibtn{display:inline-flex!important}' +
+    '[data-d],[data-i]{cursor:pointer}' +
+    '.tile[data-d]:hover{box-shadow:0 0 0 2px #2f6fe455}' +
+    '.ac[data-d]:hover{background:#f2f6fd;border-radius:6px}tr[data-d]:hover td{background:#f2f6fd}' +
+    'span.ibtn:hover{background:#e3ecfd;color:#2456b8}</style>';
+  var ovRoot = $('h-ov').attachShadow({mode: 'open'});
+  ovRoot.addEventListener('click', onClick);
+  function render(html) { if (typeof html === 'string' && html !== '') { ovRoot.innerHTML = ADD + html; } }
+  render(INIT.ov);
+
+  function onClick(ev) {
+    var i = ev.target.closest('[data-i]');
+    if (i) { ev.stopPropagation(); showInfo(i.getAttribute('data-i'), i); return; }
+    var d = ev.target.closest('[data-d]');
+    if (d) { var p = d.getAttribute('data-d').split(':'); if (p[0] === 'year') { openYear(p[1]); } }
+  }
+
+  // ---------- Info-Popover ----------
+  function showInfo(key, el) {
+    var t = INFO[key];
+    if (!t) { return; }
+    $('ptt').textContent = t[0];
+    $('ptx').innerHTML = t[1];
+    var pop = $('pop');
+    vis(pop, true);
+    var app = $('app').getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var w = pop.offsetWidth, h = pop.offsetHeight;
+    var x = Math.min(Math.max(10, r.left - app.left - 20), app.width - w - 10);
+    var y = r.bottom - app.top + 8;
+    if (y + h > app.height - 10) { y = Math.max(44, r.top - app.top - h - 8); }
+    pop.style.left = x + 'px';
+    pop.style.top = y + 'px';
+  }
+  $('pc').addEventListener('click', function (e) { e.stopPropagation(); vis($('pop'), false); });
+  R.addEventListener('click', function (e) { var path = e.composedPath(); if (!path.some(function (n) { return n === $('pop') || (n.getAttribute && n.getAttribute('data-i')); })) { vis($('pop'), false); } });
+
+  // ---------- Detailfenster (Monatsverlauf eines Jahres) ----------
+  var cur = null;
+  function openYear(y) {
+    cur = String(y);
+    vis($('pop'), false);
+    vis($('ovl'), true, 'flex');
+    vis($('dib'), false);
+    $('di').classList.remove('on');
+    drawYear();
+  }
+  function closeDetail(e) { if (e) { e.preventDefault(); e.stopPropagation(); } vis($('ovl'), false); vis($('pop'), false); cur = null; }
+  $('dx').addEventListener('click', closeDetail);
+  $('ovl').addEventListener('click', function (e) { if (e.target === $('ovl')) { closeDetail(e); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeDetail(); } });
+  $('di').addEventListener('click', function (e) { e.stopPropagation(); var b = $('dib'); var on = !isVis(b); vis(b, on); $('di').classList.toggle('on', on); });
+
+  window.__kepHandle = function (data) {
+    var m = data;
+    if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
+    if (!m || typeof m !== 'object') { return; }
+    if (m.t === 'v') { if (m.ov) { render(m.ov); } if (m.data) { DATA = m.data; } if (cur && isVis($('ovl'))) { drawYear(); } }
+  };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  var MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  function num(v, dg) { return v == null || isNaN(v) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: dg, maximumFractionDigits: dg}); }
+  var C_CUR = '#2f6fe4', C_PREV = '#9aa3b2';
+
+  function drawYear() {
+    var ys = Object.keys(DATA.years || {}).sort();
+    var d = DATA.years[cur];
+    if (!d) { $('db').innerHTML = '<div class="ld">Für dieses Jahr liegen keine Daten vor.</div>'; return; }
+    var py = String(Number(cur) - 1), p = DATA.years[py] || null;
+    $('dt').textContent = 'EnPI Kühlung ' + cur;
+    $('ds').textContent = 'Monatswerte' + (p ? ' im Vergleich zu ' + py : '');
+    $('dib').innerHTML = '<b>' + INFO.d_year[0] + '</b><br>' + INFO.d_year[1];
+    var dr = '';
+    ys.forEach(function (y) { dr += '<button class="rb' + (y === cur ? ' on' : '') + '" data-y="' + y + '">' + y + '</button>'; });
+    $('dr').innerHTML = dr;
+    Array.prototype.forEach.call($('dr').querySelectorAll('.rb'), function (b) { b.addEventListener('click', function () { cur = b.getAttribute('data-y'); drawYear(); }); });
+
+    // Kennzahlen – Vergleich mit gleichen Monaten des Vorjahres
+    var last = 0; d.c.forEach(function (v, i) { if (v != null && !d.run[i]) { last = i + 1; } }); // laufender Monat zählt nicht
+    function ytd(x) { if (!x) { return [null, null]; } var c = 0, cs = 0, t = 0, n = 0; for (var i = 0; i < last; i++) { if (x.c[i] == null) { continue; } n++; c += x.c[i]; if (x.s[i]) { cs += x.c[i]; t += x.c[i] / x.s[i]; } } return [n ? c : null, t ? cs / t : null]; }
+    var full = last === 12;
+    var pv = full && p ? [p.cy, p.sy] : ytd(p);
+    var cv = full ? [d.cy, d.sy] : ytd(d);
+    var per = full ? '' : (last ? ' (Jan–' + MON[last - 1] + ')' : '');
+    var best = null, worst = null;
+    d.s.forEach(function (v, i) { if (v == null) { return; } if (best === null || v < d.s[best]) { best = i; } if (worst === null || v > d.s[worst]) { worst = i; } });
+    var dS = cv[1] != null && pv[1] != null ? cv[1] - pv[1] : null;
+    var dC = cv[0] != null && pv[0] ? (cv[0] / pv[0] - 1) * 100 : null;
+    var stats = [
+      ['Strom Kälte' + (per || ' ' + cur), cv[0] == null ? '–' : num(cv[0] / 1000, 1) + ' MWh', ''],
+      ['Vorjahr gleicher Zeitraum', pv[0] == null ? '–' : num(pv[0] / 1000, 1) + ' MWh', ''],
+      ['Veränderung Strom', dC == null ? '–' : (dC > 0 ? '+' : '') + num(dC, 1) + ' %', dC == null ? '' : (dC <= 0 ? 'ok' : 'pruefen')],
+      ['Anteil Kälte' + (per || ' ' + cur), cv[1] == null ? '–' : num(cv[1], 1) + ' %', ''],
+      ['Anteil Vorjahr', pv[1] == null ? '–' : num(pv[1], 1) + ' %', ''],
+      ['Veränderung Anteil', dS == null ? '–' : (dS > 0 ? '+' : '') + num(dS, 1) + ' Pp.', dS == null ? '' : (dS <= 0 ? 'ok' : 'pruefen')],
+      ['Niedrigster Anteil', best == null ? '–' : MON[best] + ' · ' + num(d.s[best], 1) + ' %', ''],
+      ['Höchster Anteil', worst == null ? '–' : MON[worst] + ' · ' + num(d.s[worst], 1) + ' %', '']
+    ];
+    var h = '<div class="kp">';
+    stats.forEach(function (s) { h += '<div class="kc ' + s[2] + '"><div class="l" title="' + esc(s[0]) + '">' + esc(s[0]) + '</div><div class="v">' + esc(s[1]) + '</div></div>'; });
+    h += '</div>';
+    var hasPart = d.part.some(function (x) { return x > 0; }), hasRun = d.run.some(function (x) { return x; });
+    if (hasRun || hasPart) { h += '<div class="note">' + (hasRun ? 'Der laufende Monat ist noch nicht abgeschlossen. ' : '') + (hasPart ? 'Monate mit * sind unvollständig (fehlende Tageswerte in der Auswertung), für sie wird kein Anteil berechnet.' : '') + ' Vergleiche mit dem Vorjahr nur über abgeschlossene Monate.' + '</div>'; }
+
+    var panels = [
+      {title: 'Stromverbrauch Kälte', u: 'kWh', k: 'bar', dg: 0, s: [p ? {n: py, c: C_PREV, d: p.c} : null, {n: cur, c: C_CUR, d: d.c, fade: d.c.map(function (v, i) { return d.run[i] || d.part[i] > 0; })}].filter(Boolean)},
+      {title: 'Anteil am Gesamtstrom', u: '%', k: 'line', dg: 1, s: [p ? {n: py, c: C_PREV, d: p.s} : null, {n: cur, c: C_CUR, d: d.s}].filter(Boolean),
+        ref: d.sy != null ? [{v: d.sy, c: C_CUR, n: 'Jahr ' + cur + ' ' + num(d.sy, 1) + ' %'}] : []}
+    ];
+    panels.forEach(function (pp, i) {
+      var lg = '';
+      pp.s.forEach(function (s) { lg += '<span><i style="background-color:' + s.c + '"></i>' + esc(s.n) + '</span>'; });
+      (pp.ref || []).forEach(function (f) { lg += '<span><i class="dash" style="background-color:' + f.c + '"></i>Jahresanteil</span>'; });
+      h += '<div class="cp"><div class="cph"><span class="cpt">' + esc(pp.title) + ' <span style="color:#5d6778;font-weight:400">(' + esc(pp.u) + ')</span></span><span class="lg">' + lg + '</span></div><div id="cv' + i + '"></div><div class="tip" id="tp' + i + '"></div></div>';
+    });
+    $('db').innerHTML = h;
+    panels.forEach(function (pp, i) { chart($('cv' + i), $('tp' + i), pp); });
+  }
+
+  var rz = null;
+  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (cur && isVis($('ovl'))) { drawYear(); } }, 200); });
+
+  // ---------- Diagramm mit 12 Monaten (Balken oder Linie) ----------
+  function nice(lo, hi, n) {
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    var step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+    var a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, t = [];
+    for (var v = a; v <= b + step / 2; v += step) { t.push(Math.round(v / step) * step); }
+    return {lo: a, hi: b, t: t, step: step};
+  }
+  function chart(box, tip, p) {
+    var W = Math.max(280, box.clientWidth || 600), narrow = W < 480;
+    var H = narrow ? 150 : 190, L = p.k === 'bar' ? 58 : 40, Rr = 10, T = 8, B = 20;
+    var iw = W - L - Rr, ih = H - T - B, slot = iw / 12;
+    var lo = Infinity, hi = -Infinity;
+    p.s.forEach(function (s) { s.d.forEach(function (v) { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); });
+    (p.ref || []).forEach(function (f) { lo = Math.min(lo, f.v); hi = Math.max(hi, f.v); });
+    if (lo === Infinity) { lo = 0; hi = 1; }
+    if (p.k === 'bar') { lo = 0; }
+    var pad = (hi - lo) * 0.08;
+    var n = nice(p.k === 'bar' ? 0 : lo - pad, hi + pad, narrow ? 4 : 5);
+    var Y = function (v) { return T + ih - (v - n.lo) / (n.hi - n.lo) * ih; };
+    var ydg = n.step < 0.1 ? 2 : n.step < 1 ? 1 : 0;
+    var svg = '<svg class="ch" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">';
+    n.t.forEach(function (v) {
+      var y = Y(v);
+      svg += '<line class="gl" x1="' + L + '" x2="' + (L + iw) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + num(v, ydg) + '</text>';
+    });
+    MON.forEach(function (m, i) { svg += '<text x="' + (L + slot * (i + 0.5)) + '" y="' + (H - 5) + '" text-anchor="middle">' + (narrow ? m.charAt(0) : m) + '</text>'; });
+    (p.ref || []).forEach(function (f) {
+      var y = Y(f.v);
+      svg += '<line x1="' + L + '" x2="' + (L + iw) + '" y1="' + y + '" y2="' + y + '" stroke="' + f.c + '" stroke-dasharray="5 4" stroke-width="1.2" opacity=".6"/>';
+    });
+    if (p.k === 'bar') {
+      var ns = p.s.length, bw = slot * 0.74, w = bw / ns;
+      p.s.forEach(function (s, si) {
+        s.d.forEach(function (v, i) {
+          if (v == null) { return; }
+          var x = L + slot * i + (slot - bw) / 2 + si * w, y = Y(v);
+          svg += '<rect x="' + x + '" y="' + y + '" width="' + Math.max(1, w - 1.5) + '" height="' + Math.max(0.5, T + ih - y) + '" rx="' + Math.min(3, w / 3) + '" fill="' + s.c + '"' + (s.fade && s.fade[i] ? ' opacity=".4"' : '') + '/>';
+        });
+      });
+    } else {
+      p.s.forEach(function (s) {
+        var path = '', pen = false, dots = '';
+        s.d.forEach(function (v, i) {
+          if (v == null) { pen = false; return; }
+          var x = L + slot * (i + 0.5), y = Y(v);
+          path += (pen ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); pen = true;
+          dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3" fill="#fff" stroke="' + s.c + '" stroke-width="2"/>';
+        });
+        svg += '<path d="' + path + '" fill="none" stroke="' + s.c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' + dots;
+      });
+    }
+    svg += '<line class="ax" x1="' + L + '" x2="' + (L + iw) + '" y1="' + (T + ih) + '" y2="' + (T + ih) + '"/>';
+    svg += '<rect id="hl" x="0" y="' + T + '" width="' + slot + '" height="' + ih + '" fill="#2f6fe4" opacity="0" pointer-events="none"/>';
+    svg += '<rect x="' + L + '" y="0" width="' + iw + '" height="' + H + '" fill="transparent"/></svg>';
+    box.innerHTML = svg;
+    var el = box.querySelector('svg'), hl = el.querySelector('#hl');
+    function move(ev) {
+      var rc = el.getBoundingClientRect(), px = (ev.clientX - rc.left) * W / rc.width;
+      var i = Math.floor((px - L) / slot);
+      if (i < 0 || i > 11) { hide(); return; }
+      var rows = '';
+      p.s.forEach(function (s) { if (s.d[i] != null) { rows += '<div><i style="background:' + s.c + '"></i>' + esc(s.n) + ': <b>' + num(s.d[i], p.dg) + ' ' + esc(p.u) + '</b></div>'; } });
+      if (!rows) { hide(); return; }
+      hl.setAttribute('x', L + slot * i); hl.setAttribute('opacity', '.07');
+      tip.innerHTML = '<div style="opacity:.75">' + MON[i] + '</div>' + rows;
+      tip.style.display = 'block';
+      var bx = box.getBoundingClientRect(), pr = box.parentNode.getBoundingClientRect();
+      var left = ev.clientX - pr.left + 12;
+      if (left + tip.offsetWidth > pr.width - 4) { left = ev.clientX - pr.left - tip.offsetWidth - 12; }
+      tip.style.left = Math.max(4, left) + 'px';
+      tip.style.top = (bx.top - pr.top + 4) + 'px';
+    }
+    function hide() { tip.style.display = 'none'; hl.setAttribute('opacity', '0'); }
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerdown', move);
+    el.addEventListener('pointerleave', hide);
+  }
+
+  (window.__kepQueue || []).forEach(function (d) { window.__kepHandle(d); });
+  window.__kepQueue = null;
+})();
+</script>
