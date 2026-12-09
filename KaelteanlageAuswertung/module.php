@@ -3032,23 +3032,26 @@ HTML;
         $keys = ['d' => date('Y-m-d', $now), 'm' => date('Y-m', $now), 'y' => date('Y', $now)];
         $starts = ['d' => strtotime(date('Y-m-d 00:00:00', $now)), 'm' => strtotime(date('Y-m-01 00:00:00', $now)), 'y' => strtotime(date('Y-01-01 00:00:00', $now))];
         $aid = $this->archiveID();
-        $f = $this->ReadPropertyFloat('ChillerCounterFactor');
         $out = [];
         $changed = false;
+        // Zähler: Kältemaschinen (Janitza) und Pumpen + Steuerung (EMU, Schlüssel „aux“)
+        $meters = [];
         foreach ($this->getAggregates() as $i => $a) {
-            if ($a['Type'] !== self::TYPE_CHILLER) {
-                continue;
+            if ($a['Type'] === self::TYPE_CHILLER && ($c = $this->aggCounter($a)) !== null) {
+                $meters[$i] = [$a['CounterID'], $this->ReadPropertyFloat('ChillerCounterFactor'), $c];
             }
-            $c = $this->aggCounter($a);
-            if ($c === null) {
-                continue;
-            }
+        }
+        $emu = $this->ReadPropertyInteger('EnergyCounterID');
+        if (($c = $this->readScaled('EnergyCounterID', 'EnergyCounterFactor')) !== null) {
+            $meters['aux'] = [$emu, $this->ReadPropertyFloat('EnergyCounterFactor'), $c];
+        }
+        foreach ($meters as $i => [$vid, $f, $c]) {
             foreach ($keys as $p => $key) {
                 $b = $base[$p][$i] ?? null;
                 if (!is_array($b) || $b['k'] !== $key || $c < (float) $b['v'] - 0.01) {
                     $v = null;
-                    if ($aid > 0 && AC_GetLoggingStatus($aid, $a['CounterID'])) {
-                        $rows = @AC_GetLoggedValues($aid, $a['CounterID'], 0, $starts[$p], 1);
+                    if ($aid > 0 && AC_GetLoggingStatus($aid, $vid)) {
+                        $rows = @AC_GetLoggedValues($aid, $vid, 0, $starts[$p], 1);
                         if (is_array($rows) && count($rows) && (float) $rows[0]['Value'] * $f <= $c) {
                             $v = (float) $rows[0]['Value'] * $f;
                         }
@@ -3065,6 +3068,12 @@ HTML;
             $this->WriteAttributeString('KMBase', json_encode($base));
         }
         foreach ($out as $i => $e) {
+            if ($i === 'aux') {
+                $this->setValueIfChanged('AuxEToday', round($e['d'], 1));
+                $this->setValueIfChanged('AuxEMonth', round($e['m'], 1));
+                $this->setValueIfChanged('AuxEYear', round($e['y'], 1));
+                continue;
+            }
             $this->setValueIfChanged("A{$i}_EToday", round($e['d'], 1));
             $this->setValueIfChanged("A{$i}_EMonth", round($e['m'], 1));
             $this->setValueIfChanged("A{$i}_EYear", round($e['y'], 1));
@@ -3086,12 +3095,12 @@ HTML;
         $chillers = array_values(array_filter($d['aggs'], static fn ($x) => $x['type'] === self::TYPE_CHILLER));
         $stTxt = ['on' => 'in Betrieb', 'off' => 'aus', 'fault' => 'Störung', 'locked' => 'gesperrt', 'unknown' => 'unbekannt'];
         $stPill = ['on' => 'p-ok', 'off' => 'p-off', 'fault' => 'p-krit', 'locked' => 'p-pruefen', 'unknown' => 'p-off'];
-        $pTot = 0.0;
+        $pKm = 0.0;
         $sum = ['d' => 0.0, 'm' => 0.0, 'y' => 0.0];
         $haveE = false;
         $run = 0;
         foreach ($chillers as $c) {
-            $pTot += max(0.0, (float) ($c['p'] ?? 0));
+            $pKm += max(0.0, (float) ($c['p'] ?? 0));
             $run += $c['state'] === 'on' ? 1 : 0;
             if (isset($en[$c['idx']])) {
                 $haveE = true;
@@ -3100,14 +3109,27 @@ HTML;
                 }
             }
         }
+        // Pumpen + Steuerung (EMU)
+        $pAux = $d['pAux'] !== null ? max(0.0, (float) $d['pAux']) : null;
+        $ea = $en['aux'] ?? null;
+        if ($ea !== null) {
+            $haveE = true;
+            foreach ($sum as $k => $v) {
+                $sum[$k] += $ea[$k];
+            }
+        }
+        $pTot = $pKm + (float) ($pAux ?? 0.0);
+        $shareOf = static fn (?array $x, string $k) => ($x !== null && $sum[$k] > 0) ? (int) round($x[$k] / $sum[$k] * 100) : null;
+        $auxShare = $shareOf($ea, 'm');
         $ico = self::DETAIL_ICON;
         // Kennzahlen oben
         $kpi = static fn (string $l, string $v, string $s = '', string $key = '') => "<div class='tile'" . ($key !== '' ? " data-d='$key'" : '') . "><div class='lbl'>$l</div><div class='kzv'>$v</div>" . ($s !== '' ? "<div class='sub'>$s</div>" : '') . '</div>';
-        $kpis = $kpi('Leistung Kältemaschinen' . self::info('km_total') . $ico, $num($pTot, 1) . ' kW', "$run von " . count($chillers) . ' in Betrieb', 'chillers');
-        $kpis .= $kpi('Strom heute', $haveE ? $energy($sum['d']) : '–', '', 'chillers@24h');
-        $kpis .= $kpi('Strom Monat', $haveE ? $energy($sum['m']) : '–', '', 'chillers@30d');
-        $kpis .= $kpi('Strom Jahr', $haveE ? $energy($sum['y']) : '–', '', 'chillers@12m');
-        $kpis .= $kpi('EER Erzeugung', $d['eerGen'] > 0 ? $this->fmt($d['eerGen'], 2) : '–', 'Kälte ' . $num($d['cooling'], 0) . ' kW', 'eer');
+        $kpis = $kpi('Leistung gesamt' . self::info('km_total') . $ico, $num($pTot, 1) . ' kW', 'Kältemaschinen ' . $num($pKm, 1) . ' · Pumpen ' . $num($pAux, 1) . ' kW', 'chillers');
+        $auxPart = static fn (string $k) => ($ea !== null && $sum[$k] > 0) ? 'davon Pumpen + Steuerung ' . (int) round($ea[$k] / $sum[$k] * 100) . ' %' : '';
+        $kpis .= $kpi('Strom heute', $haveE ? $energy($sum['d']) : '–', $auxPart('d'), 'chillers@24h');
+        $kpis .= $kpi('Strom Monat', $haveE ? $energy($sum['m']) : '–', $auxPart('m'), 'chillers@30d');
+        $kpis .= $kpi('Strom Jahr', $haveE ? $energy($sum['y']) : '–', $auxPart('y'), 'chillers@12m');
+        $kpis .= $kpi('EER Erzeugung / System', ($d['eerGen'] > 0 ? $this->fmt($d['eerGen'], 2) : '–') . ' / ' . ($d['eerSys'] > 0 ? $this->fmt($d['eerSys'], 2) : '–'), 'Kälte ' . $num($d['cooling'], 0) . ' kW', 'eer');
 
         // Karten je Maschine
         $cards = '';
@@ -3115,6 +3137,7 @@ HTML;
         foreach ($chillers as $c) {
             $maxM = max($maxM, (float) ($en[$c['idx']]['m'] ?? 0));
         }
+        $maxM = max($maxM, (float) ($ea['m'] ?? 0));
         $cmp = '';
         foreach ($chillers as $c) {
             $i = $c['idx'];
@@ -3125,7 +3148,7 @@ HTML;
             $rt = $this->hasIdent("A{$i}_HoursToday") ? (float) $this->GetValue("A{$i}_HoursToday") : null;
             $stt = $this->hasIdent("A{$i}_StartsToday") ? (int) $this->GetValue("A{$i}_StartsToday") : null;
             $ce = $en[$i] ?? null;
-            $part = static fn (string $k) => ($ce !== null && $sum[$k] > 0) ? ' <span class="pc">' . (int) round($ce[$k] / $sum[$k] * 100) . ' %</span>' : '';
+            $part = static fn (string $k) => ($shareOf($ce, $k) !== null) ? ' <span class="pc">' . $shareOf($ce, $k) . ' %</span>' : '';
             $cards .= "<div class='kmc s-$st' data-d='agg:$i'>"
                 . "<div class='kh'><span class='kic'><svg viewBox='-20 -20 40 40'><circle r='17'/><path d='M0,-10 V10 M-9,-5 L9,5 M-9,5 L9,-5'/></svg></span>"
                 . "<span class='kn'><b>" . $e($c['name']) . '</b>' . (($c['label'] ?? '') !== '' ? "<span class='kl'>" . $e($c['label']) . '</span>' : '') . '</span>'
@@ -3148,6 +3171,36 @@ HTML;
                 $w = $maxM > 0 ? (int) round($ce['m'] / $maxM * 100) : 0;
                 $cmp .= "<div class='cr' data-d='agg:$i'><span class='cn'>" . $e($c['name']) . (($c['label'] ?? '') !== '' ? ' <i>' . $e($c['label']) . '</i>' : '') . "</span><span class='cb'><span class='s-$st' style='width:{$w}%'></span></span><span class='cv'>" . $energy($ce['m']) . '</span></div>';
             }
+        }
+        $pumps = array_values(array_filter($d['aggs'], static fn ($x) => $x['type'] === self::TYPE_PUMP));
+        $pOn = count(array_filter($pumps, static fn ($x) => $x['state'] === 'on'));
+        $pFlt = count(array_filter($pumps, static fn ($x) => $x['state'] === 'fault'));
+        $fans = array_values(array_filter($d['aggs'], static fn ($x) => $x['type'] === self::TYPE_FAN));
+        $fOn = count(array_filter($fans, static fn ($x) => $x['state'] === 'on'));
+        $auxSt = $pFlt > 0 ? 'fault' : ($pOn > 0 ? 'on' : 'off');
+        $auxPill = $pFlt > 0 ? "<span class='pill p-krit'>$pFlt Störung</span>" : "<span class='pill " . ($pOn > 0 ? 'p-ok' : 'p-off') . "'>$pOn von " . count($pumps) . ' Pumpen</span>';
+        $pShare = $pTot > 0 && $pAux !== null ? $pAux / $pTot * 100 : 0.0;
+        $epart = static fn (string $k) => ($shareOf($ea, $k) !== null) ? ' <span class="pc">' . $shareOf($ea, $k) . ' %</span>' : '';
+        $cards .= "<div class='kmc s-$auxSt aux' data-d='emu'>"
+            . "<div class='kh'><span class='kic'><svg viewBox='-20 -20 40 40'><circle r='17'/><path class='tri' d='M-6,-9 L10,0 L-6,9 Z'/></svg></span>"
+            . "<span class='kn'><b>Pumpen + Steuerung</b><span class='kl'>EMU-Zähler</span></span>$auxPill$ico</div>"
+            . "<div class='kp'><span class='kpv'>" . ($pAux !== null ? $num($pAux, 1) . ' kW' : '–') . "</span><span class='kps'>" . ($pTot > 0 && $pAux !== null ? $num($pShare, 0) . ' % der Leistung' : '') . '</span></div>'
+            . "<div class='kbar'><span style='width:" . max(0, min(100, (int) round($pShare))) . "%'></span></div>"
+            . "<div class='kg'>"
+            . '<div><span>Pumpen in Betrieb</span><b>' . $pOn . ' / ' . count($pumps) . '</b></div>'
+            . '<div><span>Lüfter in Betrieb</span><b>' . $fOn . ' / ' . count($fans) . '</b></div>'
+            . '<div><span>cos φ</span><b>' . ($this->hasIdent('PowerFactorAvg') ? $num((float) $this->GetValue('PowerFactorAvg'), 3) : '–') . '</b></div>'
+            . '<div><span>Anteil am Strom</span><b>' . ($auxShare !== null ? $auxShare . ' %' : '–') . '</b></div>'
+            . '</div>'
+            . "<div class='ke'><div class='keh'>Stromverbrauch</div>"
+            . '<div><span>heute</span><b>' . $energy($ea['d'] ?? null) . $epart('d') . '</b></div>'
+            . '<div><span>Monat</span><b>' . $energy($ea['m'] ?? null) . $epart('m') . '</b></div>'
+            . '<div><span>Jahr</span><b>' . $energy($ea['y'] ?? null) . $epart('y') . '</b></div>'
+            . ($ea !== null && !$ea['yx'] ? "<div class='kn2'>Jahr ab Start der Auswertung (kein Archivwert)</div>" : '')
+            . '</div></div>';
+        if ($ea !== null) {
+            $w = $maxM > 0 ? (int) round($ea['m'] / $maxM * 100) : 0;
+            $cmp .= "<div class='cr' data-d='emu'><span class='cn'>Pumpen + Steuerung</span><span class='cb'><span class='s-aux' style='width:{$w}%'></span></span><span class='cv'>" . $energy($ea['m']) . '</span></div>';
         }
         $cmpCard = $cmp !== '' ? "<div class='card'><h2 data-d='chillers@30d'>Verbrauch im Monat im Vergleich" . self::info('km_cmp') . "$ico</h2><div class='cmp'>$cmp</div></div>" : '';
 
@@ -3195,6 +3248,8 @@ HTML;
   .s-on .kic circle{fill:#e3ecfd;stroke:var(--info)} .s-on .kic path{stroke:var(--info)}
   .s-fault .kic circle{fill:#fde4e4;stroke:var(--krit)} .s-fault .kic path{stroke:var(--krit)}
   .s-locked .kic circle{fill:#fdf1c7;stroke:var(--pruefen)} .s-locked .kic path{stroke:var(--pruefen)}
+  .kic path.tri{fill:var(--off);stroke:none} .aux.s-on .kic circle{fill:#e3f5e8;stroke:var(--ok)} .aux.s-on .kic path.tri{fill:var(--ok)} .aux.s-fault .kic path.tri{fill:var(--krit)}
+  .aux.s-on{border-top-color:var(--ok)} .aux .kbar span{background:#8a6dff} .cb .s-aux{background:#8a6dff}
   .kn{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
   .kn b{font-size:15px} .kl{color:var(--info);font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .kp{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:12px}
@@ -3269,6 +3324,12 @@ HTML;
             $states[] = $this->panel('Betriebszustand ' . $name, '', [$this->ser('Zustand', $col, $this->archState((int) @$this->GetIDForIdent("A{$i}_State") ?: $a['VariableID'], $ctx, 'Status ' . $a['Name']))], ['k' => 'state']);
             $k++;
         }
+        // Pumpen + Steuerung (EMU)
+        $pw[] = $this->ser('Pumpen + Steuerung', self::C_GREEN, $this->archOwn('ElectricPowerAux', $ctx, 'Leistung Pumpen + Steuerung'), ['dash' => 1]);
+        $eAux = $this->arch($this->ReadPropertyInteger('EnergyCounterID'), $ctx, 'Zähler EMU', $this->ReadPropertyFloat('EnergyCounterFactor'), false, true);
+        $en[] = $this->ser('Pumpen + Steuerung', self::C_GREEN, $eAux);
+        $sums['Pumpen + Steuerung'] = $this->pStats($eAux)['sum'];
+        $tot += (float) $sums['Pumpen + Steuerung'];
         foreach ($sums as $name => $s) {
             $stats[] = [$name, $s === null ? '–' : $this->v($s / 1000, 2, 'MWh') . ($tot > 0 ? ' · ' . $this->fmt($s / $tot * 100, 0) . ' %' : '')];
         }
@@ -3278,7 +3339,7 @@ HTML;
             $this->panel('Elektrische Leistung', 'kW', $pw, ['y0' => true]),
             $this->panel("Stromverbrauch je $per", 'kWh', $en, ['k' => 'bar', 'w' => $ctx['bw'], 'dg' => 0, 'stack' => 1]),
         ], $states);
-        return ['title' => 'Kältemaschinen im Vergleich', 'sub' => 'Leistung, Verbrauch und Laufzeiten aller Maschinen', 'stats' => $stats, 'panels' => $panels, 'ik' => 'd_chillers'];
+        return ['title' => 'Kältemaschinen und Pumpen im Vergleich', 'sub' => 'Leistung, Stromverbrauch und Laufzeiten – Kältemaschinen (Janitza) und Pumpen + Steuerung (EMU)', 'stats' => $stats, 'panels' => $panels, 'ik' => 'd_chillers'];
     }
 
     // =====================================================================
@@ -4020,6 +4081,9 @@ HTML;
             ['Overview', 'Kältezentrale Übersicht', 3, '~HTMLBox', 4, null],
             ['Schema', 'Kältezentrale Schema', 3, '~HTMLBox', 4, null],
             ['Chillers', 'Kältezentrale Kältemaschinen', 3, '~HTMLBox', 4, null],
+            ['AuxEToday', 'Pumpen + Steuerung – Strom heute', 2, 'KAW.kWh', 96, null],
+            ['AuxEMonth', 'Pumpen + Steuerung – Strom Monat', 2, 'KAW.kWh', 97, null],
+            ['AuxEYear', 'Pumpen + Steuerung – Strom Jahr', 2, 'KAW.kWh', 98, null],
             ['CollectiveFault', 'Sammelstörung', 0, '~Alert', 5, 0],
             ['CommONI', 'Kommunikation ONI gestört', 0, '~Alert', 6, 0],
             ['CommEMU', 'Kommunikation EMU gestört', 0, '~Alert', 7, 0],
