@@ -2242,6 +2242,9 @@ class KaelteanlageAuswertung extends IPSModule
   .sub b{color:var(--txt)}
   .kzv{font-size:clamp(18px,5cqi,24px);font-weight:700}
 
+  .vsw{display:none;gap:3px;background:#eef1f6;border-radius:999px;padding:3px}
+  .vsw button{border:0;background:transparent;color:var(--mut);font:600 11.5px 'Poppins',sans-serif;border-radius:999px;padding:3px 11px;cursor:pointer}
+  .vsw button.on{background:#ffffff;color:#2456b8;box-shadow:0 1px 3px rgba(30,42,59,.12)}
   .dbtn,.hb,.ibtn,.hint{display:none}
   .ibtn{width:17px;height:17px;border-radius:50%;background:#eef1f6;color:var(--mut);font:italic 700 11px/17px Georgia,serif;text-align:center;margin-left:6px;vertical-align:1px;flex:none;align-items:center;justify-content:center}
   .hint{color:var(--mut);font-size:11px;align-items:center;gap:2px;margin-top:-4px}
@@ -2358,6 +2361,7 @@ class KaelteanlageAuswertung extends IPSModule
 <div class="w">
   <div class="hd">
     <h1>$title$iOv</h1>
+    <span class="vsw"><button type="button" data-v="ov" class="on">Übersicht</button><button type="button" data-v="sc">Schema</button></span>
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill $pillAnl">$laufen von $anzahl in Betrieb</span>
     <span class="hb" data-d="messages">Meldungsverlauf</span>
@@ -2914,6 +2918,9 @@ HTML;
   .p-ok{background:#e3f5e8;color:#15803d} .p-pruefen{background:#fdf1c7;color:#9a5b00} .p-krit{background:#fde4e4;color:#c0262c}
   .p-off{background:#eceff3;color:#6b7385} .p-info{background:#e3ecfd;color:#2456b8}
   .sc{overflow-x:auto}
+  .vsw{display:none;gap:3px;background:#eef1f6;border-radius:999px;padding:3px}
+  .vsw button{border:0;background:transparent;color:var(--mut);font:600 11.5px 'Poppins',sans-serif;border-radius:999px;padding:3px 11px;cursor:pointer}
+  .vsw button.on{background:#ffffff;color:#2456b8;box-shadow:0 1px 3px rgba(30,42,59,.12)}
   .ibtn{display:none} g.ibtn circle{fill:#eef1f6;stroke:#d5dbe4} g.ibtn text{font:italic 700 11px Georgia,serif;fill:var(--mut)}
   span.ibtn{width:17px;height:17px;border-radius:50%;background:#eef1f6;color:var(--mut);font:italic 700 11px/17px Georgia,serif;text-align:center;margin-left:6px;vertical-align:1px}
   .hb{display:none;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:600;background:#e3ecfd;color:#2456b8;white-space:nowrap}
@@ -2976,6 +2983,7 @@ HTML;
 <div class="w$anim">
   <div class="hd">
     <h1>$title · Anlagenschema$iSchema</h1>
+    <span class="vsw"><button type="button" data-v="ov">Übersicht</button><button type="button" data-v="sc" class="on">Schema</button></span>
     <span class="pill $pillSt">$stTxt</span>
     <span class="pill p-info">$mode</span>
     <span class="hb" data-d="messages">Meldungsverlauf</span>

@@ -7,13 +7,10 @@ html,body{margin:0;height:100%;background:transparent}
 :host{display:block;height:100%;font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;color:#1e2a3b;--bg:#ffffff;--tile:#eef3fa;--head:#eef1f6;--line:#e4e8ef;--txt:#1e2a3b;--mut:#5d6778;
   --ok:#16a34a;--pruefen:#e8790c;--krit:#e5484d;--info:#2f6fe4;--off:#9aa3b2;--free:#06b6d4;--wrg:#f59e0b}
 *{box-sizing:border-box}
-.app{position:relative;height:100%;display:flex;flex-direction:column}
-.tabs{display:none;gap:4px;justify-content:flex-end;padding:6px 10px 0;flex:none}
-.tab{border:0;background:#eef1f6;color:var(--mut);font:600 11.5px 'Poppins',sans-serif;border-radius:999px;padding:4px 12px;cursor:pointer}
-.tab.on{background:#e3ecfd;color:#2456b8}
+.app{position:relative;height:100%;display:flex;flex-direction:column;padding-top:var(--kaw-top,36px);box-sizing:border-box}
 .host{flex:1;min-height:0;overflow:auto;display:block}
 /* Detailfenster */
-.ovl{position:absolute;inset:0;background:rgba(30,42,59,.28);display:none;align-items:flex-start;justify-content:center;z-index:10;padding:14px;overflow:auto}
+.ovl{position:absolute;inset:0;background:rgba(30,42,59,.28);display:none;align-items:flex-start;justify-content:center;z-index:10;padding:52px 14px 14px;overflow:auto}
 .pn{background:#fff;border-radius:16px;width:min(1100px,100%);box-shadow:0 12px 40px rgba(30,42,59,.25);padding:16px 18px 18px;container-type:inline-size}
 .ph{display:flex;align-items:flex-start;gap:10px}
 .ph .tt{flex:1;min-width:0}
@@ -65,16 +62,12 @@ html,body{margin:0;height:100%;background:transparent}
   .kc .v{font-size:13.5px}
   .tb{font-size:11px}
 }
-@media (max-width:560px){.ovl{padding:0}.pn{border-radius:0;min-height:100%}}
+@media (max-width:560px){.ovl{padding:44px 0 0}.pn{border-radius:14px 14px 0 0;min-height:100%}}
 
 .dx:hover{background:#e3ecfd;color:#2456b8}
 .jerr{position:absolute;left:8px;bottom:8px;right:8px;background:#fde4e4;color:#c0262c;font-size:11px;border-radius:8px;padding:6px 10px;z-index:30;display:none}
 </style>
 <div class="app" id="app">
-  <div class="tabs" id="tabs">
-    <button type="button" class="tab" data-v="ov">Übersicht</button>
-    <button type="button" class="tab" data-v="sc">Schema</button>
-  </div>
   <div class="host" id="h-ov"></div>
   <div class="host" id="h-sc"></div>
   <div class="ovl" id="ovl">
@@ -157,7 +150,8 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
     'h2[data-d]:hover,.axh[data-d]:hover{color:#2456b8}.hb:hover{background:#d3e1fb}' +
     'svg g.hit:hover rect.card,svg g.hit:hover rect.tank{stroke:#2f6fe4;stroke-width:2}' +
     'svg rect.zone[data-d]:hover{stroke:#9db8ef}svg [data-d].pmp:hover circle,svg g.fan[data-d]:hover .fb{stroke-width:3}' +
-    'g.ibtn:hover circle{fill:#e3ecfd}span.ibtn:hover{background:#e3ecfd;color:#2456b8}</style>';
+    'g.ibtn:hover circle{fill:#e3ecfd}span.ibtn:hover{background:#e3ecfd;color:#2456b8}</style>' +
+    (INIT.view === 0 ? '<style>.vsw{display:inline-flex!important}</style>' : '');
 
   ['ov', 'sc'].forEach(function (k) {
     roots[k] = hosts[k].attachShadow({mode: 'open'});
@@ -169,21 +163,20 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
 
   var view = INIT.view === 2 ? 'sc' : 'ov';
   if (INIT.view === 0) {
-    vis($('tabs'), true, 'flex');
     try { var sv = localStorage.getItem('kaw.view'); if (sv === 'ov' || sv === 'sc') { view = sv; } } catch (e) {}
   }
   function show(v) {
     view = v;
     vis(hosts.ov, v === 'ov');
     vis(hosts.sc, v === 'sc');
-    Array.prototype.forEach.call(R.querySelectorAll('.tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
     try { localStorage.setItem('kaw.view', v); } catch (e) {}
   }
-  Array.prototype.forEach.call(R.querySelectorAll('.tab'), function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-v')); }); });
   show(view);
 
   // ---------- Klicks ----------
   function onClick(ev) {
+    var sw = ev.target.closest('[data-v]');
+    if (sw) { show(sw.getAttribute('data-v')); return; }
     var i = ev.target.closest('[data-i]');
     if (i) { ev.stopPropagation(); showInfo(i.getAttribute('data-i'), i); return; }
     var d = ev.target.closest('[data-d]');
@@ -203,7 +196,7 @@ function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data
     var w = pop.offsetWidth, h = pop.offsetHeight;
     var x = Math.min(Math.max(10, r.left - app.left - 20), app.width - w - 10);
     var y = r.bottom - app.top + 8;
-    if (y + h > app.height - 10) { y = Math.max(10, r.top - app.top - h - 8); }
+    if (y + h > app.height - 10) { y = Math.max(44, r.top - app.top - h - 8); }
     pop.style.left = x + 'px';
     pop.style.top = y + 'px';
   }
