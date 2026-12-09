@@ -1,18 +1,19 @@
 <style>
 /*FONT*/
-:root{--bg:#ffffff;--tile:#eef3fa;--head:#eef1f6;--line:#e4e8ef;--txt:#1e2a3b;--mut:#5d6778;
+html,body{margin:0;height:100%;background:transparent}
+#kaw-root{height:100%}
+</style>
+<template id="kaw-tpl"><style>
+:host{display:block;height:100%;font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;color:#1e2a3b;--bg:#ffffff;--tile:#eef3fa;--head:#eef1f6;--line:#e4e8ef;--txt:#1e2a3b;--mut:#5d6778;
   --ok:#16a34a;--pruefen:#e8790c;--krit:#e5484d;--info:#2f6fe4;--off:#9aa3b2;--free:#06b6d4;--wrg:#f59e0b}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;color:var(--txt)}
 .app{position:relative;height:100%;display:flex;flex-direction:column}
-.tabs{display:flex;gap:4px;justify-content:flex-end;padding:6px 10px 0;flex:none}
+.tabs{display:none;gap:4px;justify-content:flex-end;padding:6px 10px 0;flex:none}
 .tab{border:0;background:#eef1f6;color:var(--mut);font:600 11.5px 'Poppins',sans-serif;border-radius:999px;padding:4px 12px;cursor:pointer}
 .tab.on{background:#e3ecfd;color:#2456b8}
 .host{flex:1;min-height:0;overflow:auto;display:block}
-.host[hidden]{display:none}
 /* Detailfenster */
-.ovl{position:absolute;inset:0;background:rgba(30,42,59,.28);display:flex;align-items:flex-start;justify-content:center;z-index:10;padding:14px;overflow:auto}
-.ovl[hidden]{display:none}
+.ovl{position:absolute;inset:0;background:rgba(30,42,59,.28);display:none;align-items:flex-start;justify-content:center;z-index:10;padding:14px;overflow:auto}
 .pn{background:#fff;border-radius:16px;width:min(1100px,100%);box-shadow:0 12px 40px rgba(30,42,59,.25);padding:16px 18px 18px;container-type:inline-size}
 .ph{display:flex;align-items:flex-start;gap:10px}
 .ph .tt{flex:1;min-width:0}
@@ -24,9 +25,8 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
 .dr{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
 .rb{border:0;background:#eef1f6;color:var(--mut);font:600 12px 'Poppins',sans-serif;border-radius:999px;padding:5px 12px;cursor:pointer}
 .rb.on{background:#2f6fe4;color:#fff}
-.ib{background:#f3f7fe;border:1px solid #dbe6fb;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.55;margin-top:10px;color:#2b3a52}
+.ib{display:none;background:#f3f7fe;border:1px solid #dbe6fb;border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.55;margin-top:10px;color:#2b3a52}
 .ib b{color:var(--txt)}
-.ib[hidden]{display:none}
 .note{font-size:11.5px;color:#9a5b00;background:#fdf6e3;border-radius:10px;padding:7px 12px;margin-top:10px}
 .err{font-size:12.5px;color:#c0262c;background:#fde4e4;border-radius:10px;padding:10px 12px;margin-top:10px}
 .kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
@@ -55,8 +55,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
 .act{margin-top:10px;font-size:12px}
 .act div{padding:5px 0;border-bottom:1px solid var(--line)}
 /* Info-Popover */
-.pop{position:absolute;z-index:20;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(30,42,59,.25);padding:12px 14px;font-size:12.5px;line-height:1.55;max-width:min(360px,calc(100% - 20px));color:#2b3a52}
-.pop[hidden]{display:none}
+.pop{display:none;position:absolute;z-index:20;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(30,42,59,.25);padding:12px 14px;font-size:12.5px;line-height:1.55;max-width:min(360px,calc(100% - 20px));color:#2b3a52}
 .pop .pt{font-weight:700;font-size:13px;margin-bottom:4px;color:var(--txt);padding-right:22px}
 .pop .pc{position:absolute;right:8px;top:6px;border:0;background:none;font-size:17px;color:var(--mut);cursor:pointer}
 @container (max-width:560px){
@@ -67,28 +66,38 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
   .tb{font-size:11px}
 }
 @media (max-width:560px){.ovl{padding:0}.pn{border-radius:0;min-height:100%}}
+
+.dx:hover{background:#e3ecfd;color:#2456b8}
+.jerr{position:absolute;left:8px;bottom:8px;right:8px;background:#fde4e4;color:#c0262c;font-size:11px;border-radius:8px;padding:6px 10px;z-index:30;display:none}
 </style>
 <div class="app" id="app">
-  <div class="tabs" id="tabs" hidden>
-    <button class="tab" data-v="ov">Übersicht</button>
-    <button class="tab" data-v="sc">Schema</button>
+  <div class="tabs" id="tabs">
+    <button type="button" class="tab" data-v="ov">Übersicht</button>
+    <button type="button" class="tab" data-v="sc">Schema</button>
   </div>
   <div class="host" id="h-ov"></div>
-  <div class="host" id="h-sc" hidden></div>
-  <div class="ovl" id="ovl" hidden>
+  <div class="host" id="h-sc"></div>
+  <div class="ovl" id="ovl">
     <div class="pn" role="dialog" aria-modal="true">
       <div class="ph">
         <div class="tt"><div class="dt" id="dt"></div><div class="ds" id="ds"></div></div>
-        <button class="di" id="di" title="Erklärung">i</button>
-        <button class="dx" id="dx" title="Schließen">×</button>
+        <button type="button" class="di" id="di" title="Erklärung">i</button>
+        <button type="button" class="dx" id="dx" title="Schließen">×</button>
       </div>
-      <div class="ib" id="dib" hidden></div>
+      <div class="ib" id="dib"></div>
       <div class="dr" id="dr"></div>
       <div id="db"></div>
     </div>
   </div>
-  <div class="pop" id="pop" hidden><button class="pc" id="pc">×</button><div class="pt" id="ptt"></div><div id="ptx"></div></div>
+  <div class="pop" id="pop"><button type="button" class="pc" id="pc">×</button><div class="pt" id="ptt"></div><div id="ptx"></div></div>
 </div>
+<div class="jerr" id="jerr"></div>
+</template>
+<div id="kaw-root"></div>
+<script>
+// von Symcon aufgerufen (UpdateVisualizationValue) – Nachrichten vor dem Start puffern
+function handleMessage(data) { if (window.__kawHandle) { window.__kawHandle(data); } else { (window.__kawQueue = window.__kawQueue || []).push(data); } }
+</script>
 <script>
 (function () {
   var INIT = "__INIT__";
@@ -132,7 +141,13 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
     d_messages: ['So lesen Sie den Meldungsverlauf', 'Jede Zeile ist ein Ereignis: <b>kommt</b> = Meldung ist aufgetreten, <b>geht</b> = sie ist wieder weg, mit Dauer. Oben stehen die Meldungen, die gerade aktiv sind. Häufig wiederkehrende Meldungen sind ein Hinweis auf ein Problem, das sich lohnt anzusehen.']
   };
 
-  var $ = function (id) { return document.getElementById(id); };
+  var host = document.getElementById('kaw-root');
+  var R = host.attachShadow({mode: 'open'});
+  R.appendChild(document.getElementById('kaw-tpl').content.cloneNode(true));
+  var $ = function (id) { return R.getElementById(id); };
+  function vis(el, on, d) { el.style.display = on ? (d || 'block') : 'none'; }
+  function isVis(el) { return el.style.display !== 'none' && el.style.display !== ''; }
+  window.addEventListener('error', function (e) { var j = $('jerr'); if (j) { j.textContent = 'Kachel-Fehler: ' + (e.message || e); vis(j, true); } });
   var hosts = {ov: $('h-ov'), sc: $('h-sc')};
   var roots = {};
   var ADD = '<style>.dbtn,.ibtn,.hb,.hint{display:inline-flex!important}g.ibtn{display:inline!important}' +
@@ -154,17 +169,17 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
 
   var view = INIT.view === 2 ? 'sc' : 'ov';
   if (INIT.view === 0) {
-    $('tabs').hidden = false;
+    vis($('tabs'), true, 'flex');
     try { var sv = localStorage.getItem('kaw.view'); if (sv === 'ov' || sv === 'sc') { view = sv; } } catch (e) {}
   }
   function show(v) {
     view = v;
-    hosts.ov.hidden = v !== 'ov';
-    hosts.sc.hidden = v !== 'sc';
-    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+    vis(hosts.ov, v === 'ov');
+    vis(hosts.sc, v === 'sc');
+    Array.prototype.forEach.call(R.querySelectorAll('.tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
     try { localStorage.setItem('kaw.view', v); } catch (e) {}
   }
-  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-v')); }); });
+  Array.prototype.forEach.call(R.querySelectorAll('.tab'), function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-v')); }); });
   show(view);
 
   // ---------- Klicks ----------
@@ -182,7 +197,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
     $('ptt').textContent = t[0];
     $('ptx').innerHTML = t[1];
     var pop = $('pop');
-    pop.hidden = false;
+    vis(pop, true);
     var app = $('app').getBoundingClientRect();
     var r = el.getBoundingClientRect();
     var w = pop.offsetWidth, h = pop.offsetHeight;
@@ -192,18 +207,18 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
     pop.style.left = x + 'px';
     pop.style.top = y + 'px';
   }
-  $('pc').addEventListener('click', function () { $('pop').hidden = true; });
-  document.addEventListener('click', function (e) { if (!e.target.closest('#pop') && !e.composedPath().some(function (n) { return n.getAttribute && n.getAttribute('data-i'); })) { $('pop').hidden = true; } });
+  $('pc').addEventListener('click', function (e) { e.stopPropagation(); vis($('pop'), false); });
+  R.addEventListener('click', function (e) { var path = e.composedPath(); if (!path.some(function (n) { return n === $('pop') || (n.getAttribute && n.getAttribute('data-i')); })) { vis($('pop'), false); } });
 
   // ---------- Detailfenster ----------
   var cur = null, reqId = '', timer = null, last = null;
   function openDetail(key, range) {
     cur = {k: key, r: range};
-    $('pop').hidden = true;
-    $('ovl').hidden = false;
+    vis($('pop'), false);
+    vis($('ovl'), true, 'flex');
     $('dt').textContent = 'Details';
     $('ds').textContent = '';
-    $('dib').hidden = true;
+    vis($('dib'), false);
     $('di').classList.remove('on');
     $('dr').innerHTML = '';
     $('db').innerHTML = '<div class="ld">Lade Verlauf aus dem Archiv …</div>';
@@ -219,13 +234,13 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
       $('db').innerHTML = '<div class="err">Detailansichten sind nur in der Kachel-Visualisierung verfügbar.</div>';
     }
   }
-  function close() { $('ovl').hidden = true; cur = null; last = null; }
-  $('dx').addEventListener('click', close);
-  $('ovl').addEventListener('click', function (e) { if (e.target === $('ovl')) { close(); } });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); $('pop').hidden = true; } });
-  $('di').addEventListener('click', function () { var b = $('dib'); b.hidden = !b.hidden; $('di').classList.toggle('on', !b.hidden); });
+  function closeDetail(e) { if (e) { e.preventDefault(); e.stopPropagation(); } vis($('ovl'), false); vis($('pop'), false); cur = null; last = null; clearTimeout(timer); }
+  $('dx').addEventListener('click', closeDetail);
+  $('ovl').addEventListener('click', function (e) { if (e.target === $('ovl')) { closeDetail(e); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeDetail(); } });
+  $('di').addEventListener('click', function (e) { e.stopPropagation(); var b = $('dib'); var on = !isVis(b); vis(b, on); $('di').classList.toggle('on', on); });
 
-  window.handleMessage = function (data) {
+  window.__kawHandle = function (data) {
     var m = data;
     if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
     if (!m || typeof m !== 'object') { return; }
@@ -282,7 +297,9 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Poppins',"Seg
   }
 
   var rz = null;
-  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (last && !$('ovl').hidden) { drawDetail(last); } }, 200); });
+  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (last && isVis($('ovl'))) { drawDetail(last); } }, 200); });
+  (window.__kawQueue || []).forEach(function (d) { window.__kawHandle(d); });
+  window.__kawQueue = null;
 
   // ---------- Diagramme ----------
   var MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
