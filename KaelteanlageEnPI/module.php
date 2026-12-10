@@ -22,7 +22,7 @@ class KaelteanlageEnPI extends IPSModule
     private const DETAIL_ICON = "<span class='dbtn'><svg viewBox='0 0 16 16'><path d='M2 13 L6 8 L9 10.5 L14 4'/></svg></span>";
 
     /** Version der mitgelieferten Werte in history.json (Korrekturen werden einmalig in bestehende Instanzen übernommen) */
-    private const DEFAULTS_VERSION = 2;
+    private const DEFAULTS_VERSION = 3;   // 3: Gesamtstrom 2026 (Netzbetreiber) + Mai-Korrektur
 
     private const SRC_KAW = 0;
     private const SRC_VAR = 1;

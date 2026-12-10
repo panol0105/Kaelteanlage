@@ -45,6 +45,8 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
   Mai–Nov wie gemessen; März/April gemessen ohne Pumpen + Steuerung und mit dem mittleren Anteil 48,1 % ergänzt
   (85.618 → 164.967 kWh, 69.154 → 133.245 kWh); Januar (keine Messung) und Februar (nur Teilmessung) aus dem Vorjahresmonat ×
   1,059 (Verhältnis Mai–Nov 2026/2025) geschätzt: 150.286 bzw. 146.821 kWh. Zur Plausibilität: März nach Vorjahresmethode 163.921 kWh.
+- **Gesamtstrom 2026** (Jan–Nov) aus den Monatswerten des Netzbetreibers mitgeliefert (Summe 15.185.023 kWh).
+  Mai 2026 korrigiert: Pumpen + Steuerung fehlten an 3 Tagen, mit dem Mai-Tagesmittel 2.368 kWh ergänzt → 161.157 kWh.
 - **Vergleiche** mit dem Vorjahr laufen nur über Monate, die in beiden Jahren vollständig vorliegen (Beschriftung z. B. „Mai–Nov“).
 - **Jahr neu übernehmen:** Wurden falsche Monate schon in die Historie übernommen, löscht `KEP_RebuildYear($id, 2026)` (Schaltfläche)
   die Monatszeilen dieses Jahres und übernimmt die abgeschlossenen Monate neu. Jahre vor „Fortführung ab Jahr“ (Berichtswerte) sind geschützt.
