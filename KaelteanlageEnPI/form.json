@@ -108,7 +108,7 @@
                 {
                     "type": "CheckBox",
                     "name": "AutoFreeze",
-                    "caption": "Abgeschlossene Monate automatisch in die Historie übernehmen (am 2. des Folgemonats)"
+                    "caption": "Abgeschlossene Monate automatisch dauerhaft speichern (am 2. des Folgemonats; Monate mit Datenlücke nach 4 Wochen hochgerechnet; fehlender Gesamtstrom wird nachgetragen)"
                 },
                 {
                     "type": "CheckBox",

@@ -158,8 +158,8 @@ class KaelteanlageEnPI extends IPSModule
     {
         $rows = json_decode($this->ReadPropertyString('ManualValues'), true) ?: [];
         $have = [];
-        foreach ($rows as $r) {
-            $have[(int) $r['Year'] . '-' . (int) $r['Month']] = true;
+        foreach ($rows as $i => $r) {
+            $have[(int) $r['Year'] . '-' . (int) $r['Month']] = $i;
         }
         $curY = (int) date('Y');
         $curM = (int) date('n');
@@ -171,31 +171,51 @@ class KaelteanlageEnPI extends IPSModule
         [$total, $tcov] = $this->readTotal($from, $curY);
 
         $added = 0;
+        $filled = 0;
         $skipped = [];
         for ($y = $from; $y <= $curY; $y++) {
             for ($m = 1; $m <= 12; $m++) {
                 if ($y === $curY && $m >= $curM) {
                     break;
                 }
-                if (isset($have["$y-$m"]) || !isset($cons[$y][$m])) {
+                $t = $this->totalComplete($tcov, $y, $m) ? ($total[$y][$m] ?? 0.0) : 0.0;
+
+                // bereits in der Historie: nur fehlenden Gesamtstrom nachtragen (macht den Anteil unabhängig vom Archiv)
+                if (isset($have["$y-$m"])) {
+                    $r = &$rows[$have["$y-$m"]];
+                    if ($t > 0 && (float) ($r['Total'] ?? 0) <= 0 && (float) ($r['Share'] ?? 0) <= 0 && (float) ($r['Consumption'] ?? 0) > 0
+                        && $r['Consumption'] / $t < 1) {
+                        $r['Total'] = round($t, 1);
+                        $filled++;
+                    }
+                    unset($r);
                     continue;
                 }
-                $days = (int) date('t', mktime(0, 0, 0, $m, 1, $y));
-                if (isset($cov[$y][$m]) && $cov[$y][$m] < $days) {
-                    $skipped[] = self::MON[$m - 1] . " $y ({$cov[$y][$m]}/$days Tage)";
+                if (!isset($cons[$y][$m])) {
                     continue;
                 }
                 $c = $cons[$y][$m];
-                $t = $this->totalComplete($tcov, $y, $m) ? ($total[$y][$m] ?? 0.0) : 0.0;
+                $note = '';
+                $days = (int) date('t', mktime(0, 0, 0, $m, 1, $y));
+                if (isset($cov[$y][$m]) && $cov[$y][$m] < $days) {
+                    // Lücke in der Tageshistorie: zunächst abwarten (evtl. wird nachimportiert). Spätestens 4 Wochen nach
+                    // Monatsende hochrechnen und sichern – die Tageshistorie der Auswertung hält nur rund 800 Tage.
+                    if (time() < mktime(0, 0, 0, $m + 1, 29, $y) || $cov[$y][$m] < 1) {
+                        $skipped[] = self::MON[$m - 1] . " $y ({$cov[$y][$m]}/$days Tage)";
+                        continue;
+                    }
+                    $note = 'hochgerechnet: ' . $cov[$y][$m] . " von $days Tagen gemessen (Ø " . $this->fmt($c / $cov[$y][$m], 0) . ' kWh/Tag)';
+                    $c = $c / $cov[$y][$m] * $days;
+                }
                 $ok = $t > 0 && $c / $t < 1;
-                $rows[] = ['Year' => $y, 'Month' => $m, 'Consumption' => round($c, 1), 'Share' => $ok ? round($c / $t * 100, 3) : 0, 'Total' => $ok ? round($t, 1) : 0, 'Note' => ''];
+                $rows[] = ['Year' => $y, 'Month' => $m, 'Consumption' => round($c, 1), 'Share' => 0, 'Total' => $ok ? round($t, 1) : 0, 'Note' => $note];
                 $added++;
             }
         }
-        if ($added > 0) {
+        if ($added > 0 || $filled > 0) {
             $this->saveHistory($rows);
         }
-        $msg = $added . ' Monat(e) in die Historie übernommen.';
+        $msg = $added . ' Monat(e) in die Historie übernommen.' . ($filled ? " Gesamtstrom bei $filled Monat(en) nachgetragen." : '');
         if (count($skipped)) {
             $msg .= ' Unvollständig, nicht übernommen: ' . implode(', ', $skipped) . '.';
         }
@@ -863,7 +883,7 @@ class KaelteanlageEnPI extends IPSModule
                     ($sum['firstY'] !== null ? $sum['firstY'] . ' <b>' . $this->pct($sum['firstS']) . '</b> → ' . $sum['lastY'] . ' <b>' . $this->pct($sum['lastS']) . '</b>' : 'noch keine Jahreswerte'), ''],
             ];
             foreach ($tiles as $i => [$lbl, $val, $cls, $sub, $dd]) {
-                $kpis .= '<div class="tile"' . ($dd !== '' ? " data-d='$dd'" : '') . "><div class='th'><span class='lbl'>" . $e($lbl) . ($i === 0 ? self::info('kep_kpi') : '') . ($dd !== '' ? $ico : '') . '</span></div>'
+                $kpis .= '<div class="tile"' . ($dd !== '' ? " data-d='$dd'" : '') . "><div class='th'><span class='lbl'>" . preg_replace('/ \(([^)]*)\)$/u', " <span class='nw'>($1)</span>", $e($lbl)) . "</span><span class='ic'>" . ($i === 0 ? self::info('kep_kpi') : '') . ($dd !== '' ? $ico : '') . '</span></div>'
                     . "<div class='big" . ($cls !== '' ? " c-$cls" : '') . "'>$val</div><div class='sub'>$sub</div></div>";
             }
             $kpis = "<div class='kpis'>$kpis</div>";
@@ -961,7 +981,7 @@ class KaelteanlageEnPI extends IPSModule
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%;background:transparent}
   .w{container-type:inline-size;min-height:100%;background:var(--bg);color:var(--txt);border-radius:16px;
-     padding:clamp(10px,3cqi,20px);font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;font-size:13px;overflow:auto;
+     padding:clamp(10px,3cqi,20px);-webkit-text-size-adjust:100%;text-size-adjust:100%;font-family:'Poppins',"Segoe UI",Roboto,-apple-system,sans-serif;font-size:13px;overflow:auto;
      display:flex;flex-direction:column;gap:12px}
   .hd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:2px}
   .hd h1{font-size:clamp(16px,4cqi,22px);font-weight:700;letter-spacing:-.2px;flex:1 1 auto}
@@ -976,8 +996,11 @@ class KaelteanlageEnPI extends IPSModule
 
   .kpis{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid{display:grid;gap:12px;grid-template-columns:1fr}
-  .tile{background:var(--tile);border-radius:12px;padding:14px 16px;min-width:0}
-  .th{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .tile{background:var(--tile);border-radius:12px;padding:14px 16px;min-width:0;display:flex;flex-direction:column}
+  .th{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;flex:1 0 auto}
+  .ic{display:inline-flex;align-items:center;flex:none;margin-top:1px}
+  .nw{white-space:nowrap}
+  .ic .ibtn{margin-left:0}
   .lbl{color:var(--mut);font-size:12.5px}
   .big{font-size:clamp(24px,5.2cqi,34px);font-weight:700;line-height:1.15;margin:4px 0 2px;letter-spacing:-.5px;white-space:nowrap}
   .big .u{font-size:.5em;font-weight:600;color:var(--mut);letter-spacing:0}
@@ -1035,6 +1058,30 @@ class KaelteanlageEnPI extends IPSModule
     td{font-size:11.5px;padding:7px 6px}
     .hm{min-width:46px;padding:2px 5px}
   }
+  /* Tablet (z. B. iPad hochkant): Tabellen kompakt, damit alle 14 Spalten passen; Gesamt-Spalte bleibt sichtbar */
+  @container (min-width:521px) and (max-width:960px){
+    .kpis{gap:10px}
+    .tile{padding:12px 14px}
+    .big{font-size:30px}
+    .card h2{padding:10px 12px}
+    th{font-size:10.5px;padding:6px 3px}
+    td{font-size:11px;padding:6px 3px}
+    th:first-child,td:first-child{padding-left:10px;padding-right:6px}
+    th:last-child,td:last-child{position:sticky;right:0;z-index:1;padding-left:6px;padding-right:10px}
+    th:last-child{background:var(--head)}
+    td:last-child{background:var(--bg)}
+    .hm{min-width:0;padding:2px 4px}
+    td.est::before{content:none}
+    td.est,td.est .hm{text-decoration:underline dotted var(--mut);text-underline-offset:3px}
+    .lgd{font-size:10.5px}
+    .note{font-size:10.5px;padding:7px 12px 9px}
+    .ac{grid-template-columns:90px minmax(0,1fr) 52px}
+  }
+  @container (min-width:521px) and (max-width:740px){
+    th{font-size:10px;padding:6px 2px}
+    td{font-size:10.5px;padding:6px 2px}
+    .hm{padding:2px 3px}
+  }
   /* Smartphone: alles kleiner, Tabellen horizontal scrollbar mit fester Jahresspalte */
   @container (max-width:520px){
     .w{font-size:11.5px;padding:10px;border-radius:12px;gap:8px}
@@ -1076,7 +1123,7 @@ class KaelteanlageEnPI extends IPSModule
   <div class="card">
     <h2>Anteil Kälte am Gesamtstrom$iS$legend</h2>
     <div class="tw"><table>$head$rowsS</table></div>
-    <div class="note"><b>kursiv</b> = laufender Monat · * = unvollständiger Monat (Tageswerte fehlen, kein Anteil) · ≈ = ergänzt/geschätzt$auxNote$naNote · Vergleiche mit dem Vorjahr nur über abgeschlossene Monate · Zeile antippen für Monatsverlauf</div>
+    <div class="note"><b>kursiv</b> = laufender Monat · * = unvollständiger Monat (Tageswerte fehlen, kein Anteil) · ≈ bzw. gepunktet unterstrichen = ergänzt/geschätzt$auxNote$naNote · Vergleiche mit dem Vorjahr nur über abgeschlossene Monate · Zeile antippen für Monatsverlauf</div>
   </div>
   $bottom
 </div>

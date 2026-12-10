@@ -1,6 +1,6 @@
 <style>
 /*FONT*/
-html,body{margin:0;height:100%;background:transparent}
+html,body{margin:0;height:100%;background:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #kep-root{height:100%}
 </style>
 <template id="kep-tpl"><style>
@@ -54,7 +54,8 @@ html,body{margin:0;height:100%;background:transparent}
   .kc .v{font-size:13.5px}
 }
 @media (max-width:560px){.ovl{padding:44px 0 0}.pn{border-radius:14px 14px 0 0;min-height:100%}}
-.dx:hover{background:#e3ecfd;color:#2456b8}
+@media (hover:hover){.dx:hover{background:#e3ecfd;color:#2456b8}}
+.rb,.dx,.di{-webkit-tap-highlight-color:transparent}
 .jerr{position:absolute;left:8px;bottom:8px;right:8px;background:#fde4e4;color:#c0262c;font-size:11px;border-radius:8px;padding:6px 10px;z-index:30;display:none}
 </style>
 <div class="app" id="app">
@@ -105,9 +106,12 @@ function handleMessage(data) { if (window.__kepHandle) { window.__kepHandle(data
 
   var ADD = '<style>.dbtn,.ibtn{display:inline-flex!important}' +
     '[data-d],[data-i]{cursor:pointer}' +
-    '.tile[data-d]:hover{box-shadow:0 0 0 2px #2f6fe455}' +
+    // Hover nur bei Maus/Trackpad – auf iPad/iPhone bliebe die Markierung nach dem Antippen sonst stehen
+    '@media (hover:hover){.tile[data-d]:hover{box-shadow:0 0 0 2px #2f6fe455}' +
     '.ac[data-d]:hover{background:#f2f6fd;border-radius:6px}tr[data-d]:hover td{background:#f2f6fd}' +
-    'span.ibtn:hover{background:#e3ecfd;color:#2456b8}</style>';
+    'span.ibtn:hover{background:#e3ecfd;color:#2456b8}}' +
+    '[data-d],[data-i]{-webkit-tap-highlight-color:transparent}' +
+    '.tile[data-d]:active,.ac[data-d]:active{box-shadow:0 0 0 2px #2f6fe455}tr[data-d]:active td{background:#f2f6fd}</style>';
   var ovRoot = $('h-ov').attachShadow({mode: 'open'});
   ovRoot.addEventListener('click', onClick);
   function render(html) { if (typeof html === 'string' && html !== '') { ovRoot.innerHTML = ADD + html; } }

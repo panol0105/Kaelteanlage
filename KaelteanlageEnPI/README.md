@@ -34,6 +34,11 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
 - **Fortführung:** Am 2. jedes Monats werden alle abgeschlossenen Monate automatisch in die Historie geschrieben
   (abschaltbar, manuell per Schaltfläche). Damit bleiben die Werte erhalten, auch wenn Archiv oder Tageshistorie (800 Tage) später kürzer werden.
   Monate mit Lücken in der Tageshistorie werden **nicht** übernommen und in der Kachel mit * markiert, für sie wird kein Anteil berechnet.
+- **Dauerbetrieb:** Das Modul läuft ohne Enddatum. „Letztes Jahr = 0“ heißt: jedes neue Jahr erscheint automatisch.
+  Jeder abgeschlossene Monat wird dauerhaft in der Historie gespeichert (Strom Kälte und Gesamtstrom), damit er nicht von der
+  Tageshistorie der Auswertung (rund 800 Tage) oder vom Archiv abhängt. Monate mit Datenlücke werden zunächst zurückgehalten
+  (falls noch nachimportiert wird) und spätestens 4 Wochen nach Monatsende auf den ganzen Monat hochgerechnet (markiert mit ≈).
+  Fehlt der Gesamtstrom beim Speichern noch, wird er nachgetragen, sobald er im Archiv vollständig ist.
 - **Fehlende Pumpen + Steuerung ergänzen** (Standard: an): Hat die Auswertung an einem Tag Strom der Kältemaschinen, aber keinen EMU-Wert
   (z. B. 2026 Januar–April), wird der Tag hochgerechnet: Strom Kälte = Kältemaschinen / (1 − Anteil Pumpen + Steuerung).
   Der Anteil ist der **Mittelwert der Monatsanteile aller vollständigen Monate** (mind. 20 Tage mit beiden Messungen) oder ein fest
@@ -62,6 +67,9 @@ Stromverbrauch der Kälteerzeugung je Monat und Jahr und dessen **Anteil am Gesa
 - **Antippen** einer Jahreszeile oder Kennzahl öffnet den Monatsverlauf: Strom je Monat und Anteil im Vergleich zum Vorjahr, mit Mouse-over-Werten und Jahreswechsel
 - **„i“** erklärt jeden Bereich in einfachen Worten
 - Smartphone: kompakte Darstellung, Tabellen horizontal scrollbar mit fester Jahresspalte
+- Tablet (z. B. iPad hochkant, Kachel ca. 520–960 px breit): kompakte Tabellen, alle 14 Spalten passen ab etwa 700 px;
+  bei schmaleren Kacheln bleiben Jahr und Gesamt beim seitlichen Wischen stehen. Geschätzte Werte sind hier gepunktet unterstrichen
+- Touch: keine „hängenbleibende“ Hover-Markierung nach dem Antippen, keine automatische Schriftvergrößerung durch iOS
 
 ## Variablen
 
